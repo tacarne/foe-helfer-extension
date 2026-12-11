@@ -57,6 +57,18 @@ Object.assign(Parts, {
 	/** @type {string[]} Unlock cost resources apart from blueprints and goods, in display order */
 	UnlockBulkResources: ['money', 'supplies', 'medals'],
 
+	/** @type {number} Table rows added per step, the first step adds twice as many (see RenderPowerLevelingRows) */
+	PowerLevelingChunkRows: 25,
+
+	/** @type {number} Increased by every rendering of the table rows, steps of an older one stop */
+	PowerLevelingRenderID: 0,
+
+	/** @type {?string} HTML of the box head the box was last built with (see CalcBodyPowerLeveling) */
+	PowerLevelingHeadHTML: null,
+
+	/** @type {?string} HTML of the table rows rendered last, including the steps still pending */
+	PowerLevelingRowsHTML: null,
+
 
 	/**
 	 * Opens (or updates) the power leveling box for the GB shown in the own part calculator.
@@ -78,6 +90,8 @@ Object.assign(Parts, {
 	 */
 	BuildBoxPowerLeveling: async (event) => {
 		if ($('#PowerLevelingBox').length === 0) {
+			HTML.AddCssFile('part-calc');
+
 			HTML.Box({
 				'id': 'PowerLevelingBox',
 				'title': i18n('Boxes.PowerLeveling.Title'),
@@ -136,11 +150,12 @@ Object.assign(Parts, {
 
 			// Event on the "Copy values" button in each row
 			box.on('click', '.button-powerlevel-copy', function () {
-				let gb_level = parseInt($(this).parent().find(".hidden-text").html());
+				const Level = parseInt($(this).parent().find('.hidden-text').html()),
+					{ Places, EigenNettos } = Parts.PowerLevelingData,
+					PlaceCount = Places[Level].length;
 
-				let PlaceCount = Parts.PowerLevelingData.Places[gb_level].length;
-				let CopyParts = Parts.GetCopyStringEx(Places=Array(PlaceCount).fill(true), Maezens=Parts.PowerLevelingData.Places[gb_level], Level=gb_level, OwnPart=Parts.PowerLevelingData.EigenNettos[gb_level], PlaceAll=true, PlaceAuto=false, PlaceAutoUnsafe=false, DangerPlaces=Array(PlaceCount).fill(0), LeveltLG=Array(PlaceCount).fill(false));
-				helper.str.copyToClipboardLegacy(CopyParts);
+				// all places, no auto mode, no danger or levelled places
+				helper.str.copyToClipboardLegacy(Parts.GetCopyStringEx(Array(PlaceCount).fill(true), Places[Level], Level, EigenNettos[Level], true, false, false, Array(PlaceCount).fill(0), Array(PlaceCount).fill(false)));
 			});
 
 			// unlock cost column and summary on/off
@@ -296,6 +311,31 @@ Object.assign(Parts, {
 
 
 	/**
+	 * Whether costs the game reported for a GB contradict the table of data/unlock-costs.json.
+	 *
+	 * @param {string} EntityID Entity id of the great building
+	 * @returns {boolean}
+	 */
+	HasUnlockCostMismatch: (EntityID) => Object.entries(Parts.GetSeenUnlockCosts()[EntityID] || {}).some(([Target, Costs]) => {
+		const Model = Parts.GetModelUnlockCosts(EntityID, Number(Target));
+
+		return Model !== null && JSON.stringify(Object.entries(Model).sort()) !== JSON.stringify(Object.entries(Costs).sort());
+	}),
+
+
+	/**
+	 * Unlock costs of a single GB level: costs the game reported win over the table,
+	 * a GB whose reported costs contradict the table only has reported costs.
+	 *
+	 * @param {string} EntityID Entity id of the great building
+	 * @param {number} Target Level that gets unlocked
+	 * @returns {?Object<string, number>} Amount per resource id (blueprint_copper / blueprint_gold = sets), null without data
+	 */
+	GetLevelUnlockCosts: (EntityID, Target) => Parts.GetSeenUnlockCosts()[EntityID]?.[Target]
+		|| (Parts.HasUnlockCostMismatch(EntityID) ? null : Parts.GetModelUnlockCosts(EntityID, Target)),
+
+
+	/**
 	 * Unlock costs of the levels of a power leveling range: costs the game reported
 	 * win over the table, levels the GB has already unlocked cost nothing. A GB whose
 	 * reported costs contradict the table only shows reported costs. For own GBs every
@@ -316,11 +356,7 @@ Object.assign(Parts, {
 			OwnLevels = (IsOwn ? [MainParser.CityMapData[Entity['id']]?.['max_level'], Parts.UnlockedLevels[EntityID]] : []),
 			Unlocked = Math.max(...[Entity['level'], Entity['max_level'], ...OwnLevels].map(Level => Level || 0)),
 			Seen = Parts.GetSeenUnlockCosts()[EntityID] || {},
-			Mismatch = Object.keys(Seen).some(Target => {
-				const Model = Parts.GetModelUnlockCosts(EntityID, Number(Target));
-
-				return Model !== null && JSON.stringify(Object.entries(Model).sort()) !== JSON.stringify(Object.entries(Seen[Target]).sort());
-			}),
+			Mismatch = Parts.HasUnlockCostMismatch(EntityID),
 			Rows = [],
 			Sums = {};
 		let Unknown = 0;
@@ -589,11 +625,11 @@ Object.assign(Parts, {
 
 
 	/**
-	 * Renders the table rows (one per level) from the precalculated Parts.PowerLevelingData.
+	 * Builds the table rows (one per level) from the precalculated Parts.PowerLevelingData.
 	 *
-	 * @param {string[]} h - Array the HTML strings are pushed into
+	 * @returns {string[]} HTML of each row
 	 */
-	CalcTableBodyPowerLeveling: (h) => {
+	GetPowerLevelingRows: () => {
 		const {
 			HasDoubleCollection,
 			Places,
@@ -604,12 +640,16 @@ Object.assign(Parts, {
 			DoubleCollections,
 			EigenNettos,
 			Unlock
-		} = Parts.PowerLevelingData;
+		} = Parts.PowerLevelingData,
+			Rows = [],
+			SumTitle = HTML.i18nTooltip(i18n('Boxes.PowerLeveling.OwnPartRunningSum'));
 
-
+		let OwnPartRunning = 0;
 
 		for (let i = StartLevel; i < EndLevel; i++) {
-			h.push('<tr>');
+			OwnPartRunning += EigenNettos[i];
+
+			const h = ['<tr>'];
 			h.push('<td class="bright" style="white-space:nowrap">' + i + ' → ' + (i + 1) + '</td>');
 			for (let Place = 0; Place < PlaceCount; Place++) {
 				// copper tier levels have fewer reward places than the gold tier ones
@@ -623,12 +663,97 @@ Object.assign(Parts, {
 				h.push('<td class="success no-select"><strong>' + HTML.Format(EigenBruttos[i]) + '</strong></td>');
 				h.push('<td class="no-select">' + HTML.Format(MainParser.round(DoubleCollections[i])) + '</td>');
 			}
-			h.push('<td><strong class="info no-select">' + HTML.Format(MainParser.round(EigenNettos[i])) + '</strong></td>');
+			h.push('<td class="no-select"><strong class="info">' + HTML.Format(MainParser.round(EigenNettos[i])) + '</strong>'
+				+ (i > StartLevel ? ` <small class="running-sum" data-original-title="${SumTitle}">Σ ${HTML.Format(MainParser.round(OwnPartRunning))}</small>` : '')
+				+ '</td>');
 			if (Unlock) h.push('<td class="no-select unlock-costs">' + Parts.GetUnlockCostCell(Unlock.Rows[i]) + '</td>');
 			h.push('<td><span class="hidden-text">' + i + '</span><span class="btn btn-slim button-powerlevel-copy">' + i18n('Boxes.PowerLeveling.CopyValues') + '</span></td>');
 			h.push('</tr>');
+			Rows.push(h.join(''));
 		}
+
+		return Rows;
 	},
+
+
+	/**
+	 * Puts the table rows into the table body. Large level ranges (a gold GB from a low level
+	 * up to level 500 has about 500 rows with 20,000 elements) block the game for a long time
+	 * when added at once, so only the first rows are added right away and the rest follows in
+	 * small steps the game keeps running between. A newer rendering stops the pending steps.
+	 * The box is as wide as the table and later levels have longer numbers, so a hidden row
+	 * with the widest pending cells gives the table its final width from the start
+	 * (otherwise the box grows to the right with every step).
+	 *
+	 * @param {string[]} Rows HTML of each row (see GetPowerLevelingRows)
+	 */
+	RenderPowerLevelingRows: (Rows) => {
+		const tableBody = document.getElementById('PowerLevelingBoxTableBody'),
+			RenderID = ++Parts.PowerLevelingRenderID,
+			Chunk = Parts.PowerLevelingChunkRows;
+
+		Parts.PowerLevelingRowsHTML = Rows.join('');
+		tableBody.parentElement.querySelector('tfoot.sizer')?.remove();
+		$(tableBody).html(Rows.slice(0, 2 * Chunk).join(''));
+		Parts.InitPowerLevelingTooltips();
+
+		if (Rows.length <= 2 * Chunk) return;
+
+		tableBody.insertAdjacentHTML('afterend', Parts.GetPowerLevelingSizer(Rows.slice(2 * Chunk)));
+
+		const Append = (From) => setTimeout(() => {
+			if (RenderID !== Parts.PowerLevelingRenderID || !tableBody.isConnected) return;
+
+			tableBody.insertAdjacentHTML('beforeend', Rows.slice(From, From + Chunk).join(''));
+			Parts.InitPowerLevelingTooltips();
+
+			if (From + Chunk < Rows.length) Append(From + Chunk);
+			// all rows are in the table now, they keep its width
+			else tableBody.parentElement.querySelector('tfoot.sizer')?.remove();
+		});
+
+		Append(2 * Chunk);
+	},
+
+
+	/**
+	 * Hidden table row (visibility: collapse keeps its share of the column widths) holding,
+	 * per column, the cells of the rows still to be added that need the most space. The width
+	 * is estimated from the visible characters and icons, the three widest candidates of each
+	 * column are stacked in the cell so the browser picks the really widest one.
+	 *
+	 * @param {string[]} Rows HTML of the rows still to be added
+	 * @returns {string} HTML of a <tfoot> with the sizing row
+	 */
+	GetPowerLevelingSizer: (Rows) => {
+		const Estimate = (Inner) => Inner.replace(/<span class="hidden-text">[\s\S]*?<\/span>/g, '')
+				.replace(/<img\b[^>]*>/g, 'xx')
+				.replace(/<[^>]*>/g, '')
+				.replace(/&[#\w]+;/g, 'x')
+				.length,
+			Columns = [];
+
+		for (const Row of Rows) {
+			[...Row.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].forEach(([, Attributes, Inner], Column) => {
+				(Columns[Column] ??= { Attributes, Cells: [] }).Cells.push({ Inner, Width: Estimate(Inner) });
+			});
+		}
+
+		const Cells = Columns.map(({ Attributes, Cells }) => '<td' + Attributes + '>'
+			+ Cells.sort((a, b) => b.Width - a.Width).slice(0, 3).map(Cell => '<div>' + Cell.Inner + '</div>').join('')
+			+ '</td>');
+
+		return '<tfoot class="sizer" aria-hidden="true"><tr>' + Cells.join('') + '</tr></tfoot>';
+	},
+
+
+	/**
+	 * Whether the open box already shows (or is still adding) exactly these table rows.
+	 *
+	 * @param {string[]} Rows HTML of each row (see GetPowerLevelingRows)
+	 * @returns {boolean}
+	 */
+	IsPowerLevelingRendered: (Rows) => (document.getElementById('PowerLevelingBoxTableBody') !== null && Rows.join('') === Parts.PowerLevelingRowsHTML),
 
 
 	/**
@@ -647,12 +772,13 @@ Object.assign(Parts, {
 				return;
 			}
 
-			/** @type {string[]} */
-			const h = [];
+			const Rows = Parts.GetPowerLevelingRows();
 
-			Parts.CalcTableBodyPowerLeveling(h);
+			// the game reports blueprints and unlock costs often without any change for the table
+			if (!Parts.IsPowerLevelingRendered(Rows)) Parts.RenderPowerLevelingRows(Rows);
 
-			$(tableBody).html(h.join(''));
+			// the head gets changed in place below, the next complete build must not be skipped
+			Parts.PowerLevelingHeadHTML = null;
 
 			// Startlevel
 			const startLevel = /** @type {HTMLInputElement} */(document.getElementById('startLevel'));
@@ -757,12 +883,15 @@ Object.assign(Parts, {
 		h.push('</thead>');
 
 		h.push('<tbody id="PowerLevelingBoxTableBody">');
-		Parts.CalcTableBodyPowerLeveling(h);
-		h.push('</tbody>');
 
-		h.push('</table>');
+		const Head = h.join(''),
+			Rows = Parts.GetPowerLevelingRows();
 
-		$('#PowerLevelingBoxBody').html(h.join(''));
-		Parts.InitPowerLevelingTooltips();
+		// the own part calculator rebuilds the box on every change of the opened GB, mostly with the same content
+		if (Head === Parts.PowerLevelingHeadHTML && Parts.IsPowerLevelingRendered(Rows)) return;
+
+		Parts.PowerLevelingHeadHTML = Head;
+		$('#PowerLevelingBoxBody').html(Head + '</tbody></table>');
+		Parts.RenderPowerLevelingRows(Rows);
 	},
 });

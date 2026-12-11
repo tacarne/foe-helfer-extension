@@ -856,15 +856,14 @@ GetFights = () =>{
 
 		CurrentGB.Entity = { ...Update, player_id: ExtPlayerID };
 
-		// FP not covered by the known rankings are booked as one anonymous patron
-		// entry (rank -1, like a deleted player), that keeps all totals correct
-		// until reopening the GB delivers the real rankings again
+		// FP not covered by the known rankings are booked as an anonymous patron
+		// entry (rank -1, no player). Every push is one contribution, so each one
+		// gets its own entry: the own part calculator treats these entries as taken
+		// places until reopening the GB delivers the real rankings again
 		const Invested = Update['state']?.['invested_forge_points'] || 0;
 		const Known = (CurrentGB.Rankings || []).reduce((acc, r) => acc + (r?.['forge_points'] || 0), 0);
 		if (CurrentGB.Rankings && Invested > Known) {
-			const LiveRow = CurrentGB.Rankings.find(r => r?.['__liveUpdate']);
-			if (LiveRow) LiveRow['forge_points'] += Invested - Known;
-			else CurrentGB.Rankings.push({ forge_points: Invested - Known, rank: -1, __liveUpdate: true });
+			CurrentGB.Rankings.push({ forge_points: Invested - Known, rank: -1, __liveUpdate: true });
 		}
 
 		if ($('#OwnPartBox').length > 0 || $('#CalculatorBox').length > 0) {
@@ -1441,11 +1440,13 @@ let MainParser = {
 
 
 	/**
-	 * Etwas zur background.js schicken
+	 * Sends a request to the background script
 	 *
 	 * @param {any & {type: string}} data
+	 * @param {number} [timeout] ms to wait for the answer, requests that go out to the web need longer
+	 * @returns {Promise<any>} the data of the answer, undefined on an error
 	 */
-	sendExtMessage: async (data) => {
+	sendExtMessage: async (data, timeout = 1000) => {
 		const bgApiHandler = MainParser.foeHelperBgApiHandler;
 
 		/** @type {null|Promise<{ok:true,data:any}|{ok:false,error:string}|unknown>} */
@@ -1468,7 +1469,7 @@ let MainParser = {
 
 		const response = await new Promise((resolve, reject) => {
 			responsePromise.then(resolve, reject);
-			setTimeout(() => resolve({ ok: false, error: "response timeout for: " + JSON.stringify(data) }), 1000)
+			setTimeout(() => resolve({ ok: false, error: "response timeout for: " + JSON.stringify(data) }), timeout)
 		});
 
 		if (typeof response !== 'object' || typeof response.ok !== 'boolean') {

@@ -1,5 +1,127 @@
 ## Extension Changelog
 
+##### 5.0.2.0
+**Update**
+
+- Effizienzbewertung: Neue Spalte „Güter, ältere Zeitalter“ (standardmäßig aus)
+- Event-Cockpit: Event-Quests in Kästen wie im Spiel, „ODER“-Linie für Alternativen
+- Gildengefechte: Rennen-Knopf (🏁) auch, wenn neben dem Ziel vorher ein Sektor für Gegner aufgeht
+- Übersetzungen: Alle Sprachen vollständig übersetzt, Fehlübersetzungen korrigiert
+- Sprachen: Alle 22 Sprachen des Spiels – neu sind Finnisch, Japanisch, Norwegisch und Thai
+- Anleitung: Doku in allen 22 Sprachen, die [?]-Knöpfe öffnen sie in deiner Sprache
+
+**Bugfixes**
+
+- Event-Cockpit: Tipp „keine Produktionsstätte“ ohne leeres Zeitalter
+- Erhabene Gebäude: Restzeit in deiner Sprache
+- Merger-Spiel: Vertauschte Tooltips für Arbeitskräfte und Fußbälle
+- Statistiken: Gildenkasse und Güter zeigen an, ob stündlich oder täglich
+- Technologien: Fenstertitel „Forschungskosten“ nicht mehr abgeschnitten
+- Datumsauswahl: Monats- und Tagesnamen auf Dänisch
+- Powerleveln: Fenster ruckt beim Öffnen nicht mehr nach rechts
+
+---
+
+##### 5.0.1.0
+**Update**
+
+- Produktionsübersicht: Die Sondergüter-Ansicht (★) zeigt das Zeitalter des Sonderguts statt das des Gebäudes – bei Gebäuden mit Sondergütern mehrerer Zeitalter als Spanne
+- Gildengefechte: Ein Doppelklick auf einen Sektor im Countdown-Reiter oder im Fenster „Fokus-Ziele“ öffnet ihn im Spiel, bereit zum Kämpfen oder Verhandeln (Chrome und Edge)
+- Gildengefechte: Das Fenster „Fokus-Ziele“ zeigt auf Wunsch auch die Sektoren, die deine Gilde gesperrt hat – mit Handsymbol und blauem Rand, so fällt sofort auf, wenn dort jemand angreift (Einstellung in der Gildengefechte-Box)
+- Push-Zentrale: Handy, Discord, ntfy und der Gildenkanal stehen jeweils in einem eigenen Kasten mit einer kurzen Zeile, wofür sie gut sind; der QR-Code öffnet sich direkt im passenden Kasten
+- Push-Zentrale: Rennen im Gildenkanal – Gefechtsoffiziere markieren im Gildengefecht ein Fokus-Ziel mit 🏁 als Rennen, und wer auf dem Handy „nur Rennen“ wählt, bekommt nur diese statt aller Fokus-Ziele
+- Gildengefechte: Der Sektor-Alarm nennt die Uhrzeit der Entsperrung, z. B. „Provinz E3A wird entsperrt – 14:57:09“ – auch im Push aufs Handy. Die Meldungen des Gildenkanals nennen sie ebenfalls, in der Ortszeit des jeweiligen Handys
+- Push-Zentrale: „Link kopieren“ im Gildenkanal kopiert nur noch den Link selbst, ohne „https://“ und ohne Text davor – so stuft ihn der Spiel-Chat nicht mehr als Spam ein
+- Gildengefechte: Beim Kopieren von Sektoren lässt sich das Rennen-Zeichen (🏁) des Gildenkanals mitkopieren – neuer Haken in den Einstellungen unter „Kopieren“
+- Gildengefechte: Rennen (🏁) gleichen sich zwischen allen Helfern im Gildenkanal ab – setzt oder entfernt ein anderer Gefechtsoffizier ein Rennen, siehst du das nach spätestens einer halben Minute, solange die Gildengefechte-Box oder das Fenster „Fokus-Ziele“ offen ist
+- Gildengefechte: Der Rennen-Knopf (🏁) erscheint nur an Fokus-Zielen, an die noch eine weitere Gilde grenzt – ohne Gegner gibt es kein Rennen
+- Effizienzbewertung: Neuer Reiter „LG-Stufen“ – zeigt für jedes deiner Legendären Bauwerke, wie es auf den Stufen 101, 200/201, 301, 401 und 500 abschneiden würde, bewertet mit deinen eigenen Einstellungen. Die Farben von Rot bis Grün vergleichen mit dem Durchschnitt deiner Stadt, ein Tooltip schlüsselt jede Stufe auf, und Boni, die die Bewertung nicht erfasst, stehen daneben. Die gewohnte Liste aller Gebäude erreichst du über den Knopf „Alle Gebäude“ (bisher „Ergebnis“)
+- Effizienzbewertung: Die Reiter über den Einstellungen heißen „Profil 1“, „Profil 2“ … statt nur „1“, „2“ – jedes Profil ist ein eigener Satz Erwartungswerte, per Klick wechselst du zwischen ihnen, ein weiteres legst du mit „Duplizieren“ an. Passend dazu heißen die Knöpfe darunter „Profile exportieren“ und „Profile importieren“
+
+**Bugfixes**
+
+- Blaue Galaxie: Güter und Gildengüter zeigen jetzt dieselben Mengen wie das Spiel – dein Güter-Bonus wird mitgerechnet
+- City Builder: Zweispurige Straßen liegen im Plan immer bündig aneinander – um ein Feld versetzte 2x2-Stücke lässt das Spiel nicht bauen
+- Push-Zentrale: Ins Feld für den Gildenlink lässt sich wieder tippen und mit Strg+V einfügen – bisher ging nur Rechtsklick → Einfügen
+- Effizienzbewertung und Produktionsübersicht: Die Gildengüter des Observatoriums ab Stufe 101 zählen vollständig – bisher wurde nur ein Teil davon gezählt
+- Gildengefechte: Elf Sektoren heißen jetzt überall wie auf der Karte – X1X und A2A bis F2A auf der Wasserfall-Karte, A1M, B1O, C1N und D1B auf der Vulkan-Karte. Bisher fehlte ihnen in Listen, kopiertem Text, Alarmen und Pushes der dritte Buchstabe (z. B. „F2“ statt „F2A“)
+- LG Rechner: Zahlt ein anderer Spieler in dein LG ein, während der Rechner offen bleibt, gilt der Platz sofort als belegt – bisher zog der Rechner die FP nur von der Summe ab, ohne einen Platz zu füllen, und zeigte das LG bis zum Neuöffnen als überzahlt an
+
+---
+
+##### 5.0.0.0
+**Update**
+
+- Neu: Push-Zentrale – Push-Nachrichten aufs Handy für alles, was man gern vergisst: die GEX kurz vor Ende, wenn dein Ziel noch nicht geschafft ist (mit Stand, z. B. „52/64“), die PvP-Arena, bevor die Versuche voll sind und Nachschub verfällt (beides auf Wunsch kurz vorher noch einmal), die Ernte in Quanten-Invasion und Siedlung (setzt die Glocke „Alles fertig“ von selbst) und die Fokus-Ziele der Gildengefechte. Auf Wunsch kommt jede Erinnerung und jeder andere Alarm des Helfers aufs Handy und klingelt dort sogar bei geschlossenem Browser – am einfachsten ohne App und ohne Konto: koppeln, QR-Code mit der Handy-Kamera scannen, Mitteilungen erlauben (auf dem iPhone über den Home-Bildschirm). Alternativ über die kostenlose App ntfy (ebenfalls per QR-Code) oder über Discord mit Ping, solange der Browser läuft
+- Push-Zentrale: Gildenkanal – ein Link für den Gildenchat, und die Fokus-Ziele der Gildengefechte klingeln kurz vor der Entsperrung auf den Handys der ganzen Gilde (auf Wunsch auch das Ende der GEX). Abonnieren kann jeder in der Gilde, auch ohne FoE Helper – ein Handy reicht. Wer den Link am Rechner öffnet, bekommt einen QR-Code fürs Handy; jeder Helfer mit dem Link meldet die Ziele mit, und „Neuer Code“ sperrt ehemalige Mitglieder aus
+- Neu: QI-Lagebild – alle offenen Knoten der Quanten-Invasion auf einen Blick, live mit Fortschritt und beteiligten Spielern. Ziele der Gildenleitung stehen oben, dazu Bosse und Festungen mit ihrem Stand, Schritte ab deiner Position und die Wirkung von Garnisonen & Co. Mit einem Klick geht die Übersicht an Discord oder als Text in den Gildenchat
+- Neues Logo: Der FoE Helper hat ein frisches Symbol – in der Browserleiste, im Fenster hinter dem Symbol und in den Mitteilungen, jetzt auch auf hochauflösenden Bildschirmen gestochen scharf
+- LG Rechner: Plätze, die im Chat schon vergeben, aber noch nicht eingezahlt sind, reservierst du mit einem Klick auf das Schloss neben der Platznummer. Sie zählen dann als belegt und fehlen im Kopiertext. Die Reservierung bleibt bis zum Stufenaufstieg gespeichert und löst sich von selbst, sobald die passende Einzahlung kommt
+- Powerleveln: Neben dem Eigenanteil jeder Stufe steht die laufende Summe bis zu dieser Stufe
+- Marktübersicht: merkt sich alle Filter samt der gewählten Güter bis zum nächsten Besuch; ein Knopf setzt sie zurück
+- Gildengefechte: Sektoren im Reiter „Fortschritt“ lassen sich jetzt auch an Discord und Web Requests schicken, und der neue Platzhalter #progress nennt in Vorlagen den Fortschritt der Gilden im Sektor (z. B. „Gilde A 120/200, Gilde B 40/200“)
+- Investitionen: neuer Reiter „Abgeschlossene Stufen“ – listet die LG-Stufen der letzten Tage, in die du eingezahlt hast, mit deinem Platz, deiner Einzahlung, Belohnung und Gewinn. Wurdest du nach deiner letzten Einzahlung überboten, ist die Zeile rot markiert
+- Event-Cockpit: Zur Aufgabe „Die Bevölkerung begeistert machen“ zeigt das Cockpit, wie viel Zufriedenheit noch fehlt, und nennt alle Wege dorthin – Gebäude aus dem Inventar aufstellen, Gebäude vorübergehend einlagern oder Dekorationen aus dem Baumenü bauen
+
+**Bugfixes**
+
+- Englisch: Datum und Uhrzeit zeigen keine 24-Stunden-Zeit mit „am/pm“ mehr (z. B. „15:50:00 pm“)
+- Event-Cockpit: Aufgaben mit Minuten-Produktionen (z. B. „13-mal eine 15-Minuten-Produktion fertigstellen“) bekommen jetzt ebenfalls einen Tipp
+- LG-Spürhund: Ein Stufenbereich mit beiden Feldern (z. B. 80 bis 100) lässt die Liste nicht mehr leer
+- Statistiken: Ein eigener Zeitraum, der bis heute reicht, zeigt wieder Daten statt eines leeren Diagramms
+- Markierungspfeile (Gebäudesuche, LG-Güterplaner, Sektoren der Gildengefechte) funktionieren mit dem neuen Spiel-Client wieder – kein „in diesem Browser nicht unterstützt“ mehr in Chrome und Edge
+- Produktionsübersicht: Gebäude, die Sondergüter zusammen mit anderen Rohstoffen produzieren (z. B. Didukh-Traum, Piratenschatzbucht), stehen wieder bei den Sondergütern statt „Du hast keine Gebäude in dieser Kategorie“
+
+---
+
+##### 4.9.5.0
+**Update**
+
+- LG-Güterplaner: Gebäude, die schon in deiner Stadt stehen, haben ein Auge vor dem Bild – ein Klick markiert alle diese Gebäude in der Stadt mit einem Pfeil
+- LG-Güterplaner: Zeitlich begrenzte Gebäude deiner Stadt zeigen an der Sanduhr, wie lange sie noch stehen, bevor sie zurückfallen
+- Gildengefechte-Karte: ein Doppelklick auf einen Sektor öffnet ihn im Spiel, bereit zum Kämpfen oder Verhandeln (Chrome und Edge)
+- Shop Assistent: neue Suche, die auch die Gebäude in Auswahl-Kits findet, eine Auswahl nach Gebäuden, Kits, Fragmenten und Ressourcen sowie der Filter „Nur kaufbar“
+- Shop Assistent: übersichtlicher – leere Spalten fallen weg, Fragmente stehen kurz als „🧩 75 Kit-Name“ da, und der Titel nennt den geöffneten Shop
+- Shop Assistent: rechnet im Gildengefechte-Shop die Belohnung deines aktuellen Platzes (oder eines frei gewählten) zu Münzen und Fragmenten dazu; gelb heißt „erst mit der Belohnung kaufbar“. Dafür einmal die Bestenliste der Gefechte öffnen
+- Kulturelle Siedlungen & Quanten-Invasion: Die Alarm-Liste lässt sich mit einem Klick auf ihre Überschrift einklappen – praktisch, wenn viele Produktionen zu unterschiedlichen Zeiten fertig werden
+- Alarme: Ein Klick auf das Helfer-Symbol in der Browserleiste zeigt jetzt alle Alarme mit Countdown – auch wenn das Spiel geschlossen ist. Ein Klick auf einen Alarm öffnet die passende Welt, das × löscht ihn
+- Verbündete: Neben dem Verbündeten-Fenster des Spiels zeigt eine kleine Box, wie viele Stufen deine Schriftrollen für den gewählten Verbündeten reichen – samt Kosten und Rest. Schluss mit Herantasten im Eingabefeld (abschaltbar über das Zahnrad der Verbündetenübersicht; in Firefox wählst du den Verbündeten in der Box)
+
+**Bugfixes**
+
+- Shop Assistent: gesperrte Angebote werden in der Spalte „Max“ nicht mehr grün als kaufbar markiert
+- Verhandlungsassistent: meldet nicht mehr ab und zu mitten in einer laufenden Verhandlung „Verhandlung wurde abgebrochen“ – er endet nur noch, wenn du gewinnst, aufgibst oder das Spiel die Verhandlung beendet
+- Powerleveln: friert das Spiel bei langen Listen (z. B. ein LG mit Gold-Stufen auf niedriger Stufe) nicht mehr ein – die ersten Zeilen erscheinen sofort, der Rest folgt in kleinen Schritten, und die Liste wird nicht mehr bei jeder Kleinigkeit neu aufgebaut
+- Gildengefechte und QI: Das Snapshot Log öffnet sich nicht mehr außerhalb des Bildschirms und lässt sich sofort verschieben
+- Gildengefechte: Die Zermürbungschance (Fokus-Ziele, Live-Übersicht) zeigt keinen zu niedrigen Wert mehr an, wenn in den Nachbarsektoren Gebäude ausgetauscht wurden, während die Karte geschlossen war
+
+---
+
+##### 4.9.4.0
+**Update**
+
+- LG-Güterplaner: schlägt auch Gebäude deiner Stadt vor, die noch in deinem Zeitalter stehen und sich mit Kits umstellen lassen – sobald ihre Güter dort nicht mehr gebraucht werden
+
+**Bugfixes**
+
+- LG-Güterplaner: Gebäude, die erst aus einem Auswahl-Kit oder mit Upgrade-Kits entstehen, sind als solche markiert und nennen die Kits – statt wie Gebäude aus dem Inventar auszusehen
+
+---
+
+##### 4.9.3.0
+**Update**
+
+- Neu: LG-Güterplaner – zeigt je Zeitalter, wie viele Güter deine LGs für die nächsten Stufen brauchen, was im Lager fehlt und welches Gebäude aus dem Inventar die meisten dieser Güter liefert; dazu die nötigen Minus-Eins-, Rückbau-, Plus-Eins- und Renovierungs-Kits. Schon umgestellte Gebäude in der Stadt werden mit vorgeschlagen, sobald sie an ihrem Platz nicht mehr gebraucht werden
+- Erhabene Gebäude: Über das Zahnrad legst du fest, ob Auswahl-Kits (z. B. das Epische Erhabene Auswahl-Kit) und vollständige Fragment-Sätze als Kit mitzählen
+
+**Bugfixes**
+
+- Powerleveln: öffnet deutlich schneller, das Spiel stockt dabei kaum noch
+- Fenster mit großen Tabellen bauen sich schneller auf
+- Blaue Galaxie: Forge-Punkte-Pakete werden mit ihrer tatsächlichen Menge gezählt, wie in der Produktionsübersicht
+
+---
+
 ##### 4.9.2.0
 **Update**
 
@@ -1843,6 +1965,8 @@
 - Eigenanteils-Rechner:
 	- war die Infobox vor dem Eigenanteilsrechner offen, konnte es passieren, dass durch Klick auf den Filter in der Infobox, die Einstellungen des Eigenanteilrechners geöffnet wurde.
 
+---
+
 ##### 3.2.2.0
 
 **Update**
@@ -1874,6 +1998,8 @@
 **BugFix**
 - Quest zähler:
 	- [#2541](https://github.com/mainIine/foe-helfer-extension/issues/2541) wurden mehrere Wiederkehrenden Quests in kurzer Folge abgebrochen wurde nur eine gezählt
+
+---
 
 ##### 3.2.1.0
 

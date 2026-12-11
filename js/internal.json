@@ -37,6 +37,10 @@
 	},
 	"alerts",
 	{
+		"name": "reminders",
+		"parts": ["qrcode"]
+	},
+	{
 		"name": "guild_fights",
 		"parts": ["province_map", "ranking"]
 	},
@@ -71,6 +75,7 @@
 	"hidden-rewards",
 	"greatbuildings",
 	"gbbonus",
+	"gbgoods",
 	"notice",
 	"treasury",
 	"market",
@@ -81,6 +86,7 @@
 	"maptradewarning",
 	"guildmemberstat",
 	"qiprogress",
+	"qisituation",
 	"quests",
 	"gexstat",
 	"dbexport",

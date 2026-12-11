@@ -46,6 +46,8 @@ FoEproxy.addWsHandler('GuildBattlegroundSignalsService', 'updateSignal', data =>
 		own.signals.push({ provinceId: d.provinceId || 0, signal: d.signal });
 	}
 
+	Guild_fights.FreshAt = GameTime.get();
+
 	Guild_fights.UpdateFocus();
 
 	if ($('#LiveGildFighting').length > 0) {
@@ -117,6 +119,7 @@ FoEproxy.addHandler('GuildBattlegroundService', 'getBattleground', (data, postDa
 	}
 
 	Guild_fights.MapData = data.responseData;
+	Guild_fights.MapDataAt = Guild_fights.FreshAt = GameTime.get();
 
 	// the signals come with the map data; a focus panel the player closed returns with every visit
 	Guild_fights.FocusPanelDismissed = false;
@@ -215,6 +218,11 @@ let Guild_fights = {
 	showMarkerButton: 1,
 	// known placed buildings per own province, collected from getBuildings responses (ajax + websocket)
 	ProvinceBuildings: JSON.parse(localStorage.getItem('GuildFights.ProvinceBuildings') || '{}'),
+	// game time the map data (getBattleground) arrived, provinces updated by websocket carry their own attritionAt
+	MapDataAt: 0,
+	// game time of the latest signals and sector locks (map data or their websocket updates): the guild channel
+	// of the push hub takes the report of the member with the newest knowledge
+	FreshAt: 0,
 	// offset to server time in minutes entered in the settings, null = use the detected one
 	serverOffsetManual: JSON.parse(localStorage.getItem('GuildFights.serverOffsetManual') || 'null'),
 	// offset to server time in minutes detected from the attrition timer
@@ -260,10 +268,13 @@ let Guild_fights = {
 	focusPanelCount: JSON.parse(localStorage.getItem("LiveFightSettings"))?.focusPanelCount ?? 5,
 	// countdown to the next focus target on the menu button
 	showFocusCountdown: JSON.parse(localStorage.getItem("LiveFightSettings"))?.showFocusCountdown ?? 1,
+	focusPanelBlocked: JSON.parse(localStorage.getItem("LiveFightSettings"))?.focusPanelBlocked ?? 0,
 	// closed by the player, it stays away until the map is entered again
 	FocusPanelDismissed: false,
 	// rows and status cells of the focus panel as rendered last, only changes touch the DOM
 	FocusPanelRows: '',
+	/** Sector and time of the last click into the focus panel, to tell a double click */
+	FocusLastClick: null,
 	FocusPanelStatus: {},
 	// the one countdown ticker of the focus panel, runs only while a countdown is due
 	FocusTicker: null,
@@ -281,7 +292,7 @@ let Guild_fights = {
 	/**
 	 * Initializes and verifies the existence of a local IndexedDB database specific to the given player ID.
 	 *
-	 * Creates a new Dexie database instance named with the pattern `FoeHelperDB_GuildFights_<playerID>`.
+	 * Creates a new Dexie database instance named with the pattern `FHelper_GuildFights_<playerID>` (see IndexDB.Name).
 	 * Defines the database schema with two object stores:
 	 * - `snapshots`: Indexed by a composite key of `player_id+gbground+time`,
 	 *   and secondary indexes on `gbground+player_id`, `date+player_id`, and `gbground`.
@@ -294,7 +305,7 @@ let Guild_fights = {
 	 */
 	checkForDB: async (playerID) => {
 
-		const DBName = `FoeHelperDB_GuildFights_${playerID}`;
+		const DBName = IndexDB.Name(playerID, 'GuildFights');
 
 		Guild_fights.db = new Dexie(DBName);
 
@@ -303,6 +314,7 @@ let Guild_fights = {
 			history: '&gbground'
 		});
 
+		IndexDB.MoveFrom(Guild_fights.db);
 		Guild_fights.db.open();
 	},
 
@@ -351,6 +363,7 @@ let Guild_fights = {
 					if (provinceData.gainAttritionChance === undefined) {
 						delete province.gainAttritionChance;
 					}
+					province.attritionAt = GameTime.get();
 
 					// keep the enriched plain text owner name in sync with the ownerId
 					let participant = Guild_fights.MapData.battlegroundParticipants.find(p => p.participantId === province.ownerId);
@@ -383,6 +396,8 @@ let Guild_fights = {
 						ProvinceMap.RefreshSector(provinceData);
 					}
 				}
+
+				Guild_fights.FreshAt = GameTime.get();
 
 				// a new owner moves targets and unlock times, a fight on a focus target only its progress
 				if (ownerTouched) {
@@ -793,6 +808,85 @@ let Guild_fights = {
 
 
 	/**
+	 * Whether another guild can fight for the sector as well: a guild that is neither the own
+	 * guild nor the owner of the sector itself (nobody attacks his own sector) and
+	 * - owns an adjacent sector, or
+	 * - can attack an adjacent sector that opens before the sector does: once it has taken
+	 *   that one, the sector becomes a race (the "opens earlier" sectors of the map tooltip).
+	 * Without such a guild there is nobody to race against. On a map without neighbour data
+	 * the answer is yes
+	 *
+	 * @param {Object} province Province of the battleground map data
+	 * @returns {boolean}
+	 */
+	HasRival: (province) => {
+		const data = Guild_fights.MapData,
+			provinces = data.map.provinces,
+			links = ProvinceMap.ProvinceData(),
+			connections = links?.[province.id || 0]?.connections,
+			now = GameTime.get();
+
+		if (!connections) return true;
+
+		/**
+		 * Whether the owner of a sector is a rival, apart from the guilds excluded
+		 *
+		 * @param {number} link Province id
+		 * @param {Array<number|undefined>} [excluded] Owners that do not count
+		 * @returns {boolean}
+		 */
+		const rivalAt = (link, excluded = []) => {
+			const owner = provinces[link]?.ownerId;
+
+			return owner !== undefined && owner !== data.currentParticipantId && owner !== province.ownerId && !excluded.includes(owner);
+		};
+
+		return connections.some(link => rivalAt(link)
+			|| (provinces[link]?.lockedUntil > now && provinces[link].lockedUntil < province.lockedUntil
+				&& (links[link]?.connections || []).some(next => rivalAt(next, [provinces[link].ownerId]))));
+	},
+
+
+	/**
+	 * Race toggle of a focus target (🏁) for the guild channel of the push hub: phones that
+	 * chose "races only" get just the races. Empty unless this helper is in a guild channel,
+	 * the player is battleground officer and another guild can reach the sector
+	 *
+	 * @param {number} provId
+	 * @returns {string}
+	 */
+	GetRaceButton: (provId) => {
+		const province = Guild_fights.MapData?.map?.provinces?.[provId];
+
+		if (typeof Reminders === 'undefined' || !Reminders.CanMarkRace(province)) {
+			return '';
+		}
+
+		const active = Reminders.IsRace(province);
+
+		return `<button class="btn btn-slim race-btn${active ? ' active' : ''}" data-id="${provId}" data-original-title="${HTML.i18nTooltip(i18n(active ? 'Boxes.GuildFights.RaceUnmark' : 'Boxes.GuildFights.RaceMark'))}">🏁</button>`;
+	},
+
+
+	/**
+	 * Brings the race buttons of the list and the focus panel in line with the races of the guild channel
+	 *
+	 * @returns {void}
+	 */
+	RefreshRaces: () => {
+		$('#nextup .race-btn').each(function () {
+			const id = $(this).data('id');
+			// hide first: the tooltip of a replaced button would stay on the screen for good
+			$(this).tooltip('hide').replaceWith(Guild_fights.GetRaceButton(id));
+			$(`#nextup .race-btn[data-id="${id}"]`).tooltip({ container: 'body', html: true });
+		});
+
+		Guild_fights.FocusPanelRows = '';
+		Guild_fights.UpdateFocusPanel();
+	},
+
+
+	/**
 	 * Returns the own guild's signal on the given province
 	 *
 	 * @param provinceId
@@ -840,6 +934,20 @@ let Guild_fights = {
 
 
 	/**
+	 * Time of day a sector unlocks, as the lists show it: with the 2 s lead and in server
+	 * time if the setting asks for it
+	 *
+	 * @param {Object} province Province of the battleground map data
+	 * @returns {string} HH:mm:ss
+	 */
+	GetUnlockClock: (province) => {
+		const showServerTime = JSON.parse(localStorage.getItem('LiveFightSettings'))?.showServerTime;
+
+		return moment.unix(province.lockedUntil - 2).add(showServerTime ? -60 * (Guild_fights.serverOffset ?? 0) : 0, 'seconds').format('HH:mm:ss');
+	},
+
+
+	/**
 	 * Focus targets of the own guild: sectors carrying its "focus" signal that
 	 * it does not own, open ones first, then by unlock time
 	 *
@@ -854,6 +962,30 @@ let Guild_fights = {
 			.map(s => data.map.provinces[s.provinceId || 0])
 			.filter(p => p && p.ownerId !== own.participantId)
 			.sort((a, b) => Math.max(Guild_fights.GetUnlockIn(a), 0) - Math.max(Guild_fights.GetUnlockIn(b), 0));
+	},
+
+
+	/**
+	 * Rows of the focus panel: the focus targets and, if switched on, the sectors the
+	 * own guild blocked (any owner - an attack on them is what the player watches for),
+	 * each list limited to the panel size and sorted like the focus targets
+	 *
+	 * @returns {Object[]} Provinces of the battleground map data
+	 */
+	GetFocusPanelTargets: () => {
+		const focus = Guild_fights.GetFocusTargets().slice(0, Guild_fights.focusPanelCount);
+
+		if (Guild_fights.focusPanelBlocked !== 1) return focus;
+
+		const data = Guild_fights.MapData,
+			own = data?.battlegroundParticipants?.find(p => p.clan.id === ExtGuildID),
+			blocked = (own?.signals || [])
+				.filter(s => s.signal === 'ignore')
+				.map(s => data.map.provinces[s.provinceId || 0])
+				.filter(Boolean)
+				.sort((a, b) => Math.max(Guild_fights.GetUnlockIn(a), 0) - Math.max(Guild_fights.GetUnlockIn(b), 0));
+
+		return [...focus, ...blocked.slice(0, Guild_fights.focusPanelCount)];
 	},
 
 
@@ -916,10 +1048,17 @@ let Guild_fights = {
 	UpdateFocus: () => {
 		clearTimeout(Guild_fights.FocusTimer);
 
+		// new or moved focus targets get their bells when the reminders ask for it
+		Reminders.SyncGbg();
+
 		Guild_fights.UpdateMenuCounter();
 		Guild_fights.UpdateFocusPanel();
 
-		const seconds = Guild_fights.showFocusPanel === 1 || Guild_fights.showFocusCountdown === 1 ? Guild_fights.GetNextFocusUnlock() : undefined;
+		const unlocks = [
+				...(Guild_fights.showFocusPanel === 1 ? Guild_fights.GetFocusPanelTargets() : []),
+				...(Guild_fights.showFocusCountdown === 1 ? Guild_fights.GetFocusTargets() : []),
+			].map(Guild_fights.GetUnlockIn).filter(s => s > 0),
+			seconds = unlocks.length ? Math.min(...unlocks) : undefined;
 
 		if (seconds !== undefined) {
 			Guild_fights.FocusTimer = setTimeout(Guild_fights.UpdateFocus, (seconds % 60 + 1) * 1000);
@@ -940,13 +1079,17 @@ let Guild_fights = {
 			owner = Guild_fights.MapData.battlegroundParticipants.find(p => p.participantId === province.ownerId),
 			canMark = typeof BuildingMarker !== 'undefined' && BuildingMarker.supported,
 			hasAlert = Guild_fights.Alerts.some(a => a.provId === id),
+			blocked = Guild_fights.GetProvinceSignal(id)?.signal === 'ignore',
+			race = typeof Reminders !== 'undefined' && Reminders.IsRace(province),
 			classes = [
+				blocked ? 'blocked' : '',
+				race ? 'race' : '',
 				unlockIn <= 0 ? 'open' : (unlockIn < 180 ? 'soon' : ''),
 				canMark ? 'game-cursor' : '',
 				canMark && BuildingMarker.isProvinceMarked(id) ? 'marked' : '',
 			].join(' '),
 			// the tooltip renders its attribute as HTML, so the guild name is escaped for both steps
-			tooltip = HTML.escapeHtml(`${province.name}<br>${i18n('Boxes.GuildFights.Owner')}: ${HTML.escapeHtml(owner?.clan.name || i18n('Boxes.GuildFights.NoOwner'))}${canMark ? `<br><em>${i18n('Boxes.GuildFights.MarkOnMap')}</em>` : ''}`);
+			tooltip = HTML.escapeHtml(`${province.name}${blocked ? `<br>${i18n('Boxes.GuildFights.IgnoreTarget')}` : ''}<br>${i18n('Boxes.GuildFights.Owner')}: ${HTML.escapeHtml(owner?.clan.name || i18n('Boxes.GuildFights.NoOwner'))}${canMark ? `<br><em>${i18n('Boxes.GuildFights.MarkOnMap')}</em><br><em>${i18n('Boxes.GuildFights.MapOpen')}</em>` : ''}`);
 
 		/**
 		 * Colour square of a guild, the same one the list rows carry
@@ -985,11 +1128,12 @@ let Guild_fights = {
 				<td class="prov-name" data-original-title="${tooltip}">
 					${colorDot(province.ownerId)}
 					<span class="battletype ${province.isAttackBattleType ? 'BTattack' : 'BTdefence'}"></span>
-					<b>${province.title}</b>
+					${blocked ? `<img class="focus-target" src="${srcLinks.get('/guild_battlegrounds/map/shared/guild_battlegrounds_ignore.png', true)}" alt="">` : ''}
+					<b>${race ? '🏁 ' : ''}${province.title}</b>
 				</td>
 				${Guild_fights.GetAttritionCell(province)}
 				<td class="text-right focus-status" id="focus-status-${id}"></td>
-				<td class="text-right">${hasAlert || unlockIn > Guild_fights.alertLeadTime ? Guild_fights.GetAlertButton(id) : ''}</td>
+				<td class="text-right">${Guild_fights.GetRaceButton(id)}${hasAlert || unlockIn > Guild_fights.alertLeadTime ? Guild_fights.GetAlertButton(id) : ''}</td>
 			</tr>`,
 		};
 	},
@@ -1021,14 +1165,31 @@ let Guild_fights = {
 		$('#GildFocusTargetsBody').html('<table class="foe-table"><tbody></tbody></table>');
 		Guild_fights.FocusPanelRows = '';
 
-		$panel.on('click', '.setalertbutton', function (e) {
+		$panel.on('click', '.race-btn', function (e) {
+			e.stopPropagation();
+			Reminders.ToggleRace($(this).data('id'));
+		}).on('click', '.setalertbutton', function (e) {
 			e.stopPropagation();
 			Guild_fights.SetAlert($(this).data('id'));
 		}).on('click', '.deletealertbutton', function (e) {
 			e.stopPropagation();
 			Guild_fights.DeleteAlert($(this).data('id'));
 		}).on('click', 'tr.game-cursor', function () {
-			BuildingMarker.toggleProvince($(this).data('id'));
+			const id = $(this).data('id'),
+				now = Date.now(),
+				last = Guild_fights.FocusLastClick;
+
+			BuildingMarker.toggleProvince(id);
+
+			// the arrow re-renders the rows, so the browser fires no dblclick: a second
+			// click on the same sector right after the first opens it in the game
+			if (last?.id === id && now - last.at < 400) {
+				Guild_fights.FocusLastClick = null;
+				BuildingMarker.openProvince(id);
+			}
+			else {
+				Guild_fights.FocusLastClick = { id, at: now };
+			}
 		}).on('remove', () => {
 			// closed by the player while on the map: no return before the next visit
 			Guild_fights.FocusPanelDismissed = ActiveMap === 'gg';
@@ -1059,7 +1220,7 @@ let Guild_fights = {
 	 */
 	UpdateFocusPanel: () => {
 		const shown = ActiveMap === 'gg' && Guild_fights.showFocusPanel === 1 && !Guild_fights.FocusPanelDismissed,
-			rows = shown ? Guild_fights.GetFocusTargets().slice(0, Guild_fights.focusPanelCount).map(Guild_fights.GetFocusRow) : [];
+			rows = shown ? Guild_fights.GetFocusPanelTargets().map(Guild_fights.GetFocusRow) : [];
 
 		if (rows.length === 0) {
 			// taking it away here is no closing by the player
@@ -1155,6 +1316,7 @@ let Guild_fights = {
 	 *
 	 * @param provinceId
 	 * @param {?Object[]} buildingIds [{id, readyAt}], or null to forget the province (e.g. sector lost)
+	 *                                The game time of the storing is kept in storedAt
 	 */
 	StoreProvinceBuildings: (provinceId, buildingIds) => {
 		let store = Guild_fights.ProvinceBuildings;
@@ -1162,12 +1324,15 @@ let Guild_fights = {
 		if (store.gbground !== Guild_fights.CurrentGBGRound) {
 			store = { gbground: Guild_fights.CurrentGBGRound, provinces: {} };
 		}
+		store.storedAt = store.storedAt || {};
 
 		if (buildingIds === null) {
 			delete store.provinces[provinceId];
+			delete store.storedAt[provinceId];
 		}
 		else {
 			store.provinces[provinceId] = buildingIds;
+			store.storedAt[provinceId] = GameTime.get();
 		}
 
 		Guild_fights.ProvinceBuildings = store;
@@ -1247,6 +1412,31 @@ let Guild_fights = {
 
 
 	/**
+	 * Whether the building knowledge of the adjacent own sectors is newer than the
+	 * server value of the province: a building list stored or a building finished
+	 * after that value arrived
+	 *
+	 * @param province
+	 * @returns {boolean}
+	 */
+	HasNewerBuildingKnowledge: (province) => {
+		let own = Guild_fights.MapData?.currentParticipantId,
+			id = province.id || 0,
+			connections = ProvinceMap.ProvinceData()?.find(e => e.id === id)?.connections || [],
+			store = Guild_fights.ProvinceBuildings,
+			since = province.attritionAt ?? Guild_fights.MapDataAt,
+			now = GameTime.get();
+
+		return connections.some(link => {
+			if (Guild_fights.MapData.map.provinces[link]?.ownerId !== own) return false;
+			if ((store.storedAt?.[link] || 0) > since) return true;
+
+			return (store.provinces?.[link] || []).some(b => b.readyAt > since && b.readyAt <= now);
+		});
+	},
+
+
+	/**
 	 * Attrition chance of a province. Attackable sectors: the server value from
 	 * getBattleground/getProvinces, improved by the live building knowledge of the
 	 * adjacent own sectors (the server value lags behind fresh builds).
@@ -1266,7 +1456,10 @@ let Guild_fights = {
 		if (server === undefined) return derived;
 		if (derived === undefined) return server;
 
-		// both values can only be outdated upwards
+		// a lower derived value is only the fresher one if something was learned after the server value arrived,
+		// otherwise the stored building lists are stale (e.g. buildings replaced while the map was closed)
+		if (derived < server && !Guild_fights.HasNewerBuildingKnowledge(province)) return server;
+
 		return Math.min(server, derived);
 	},
 
@@ -1387,6 +1580,9 @@ let Guild_fights = {
 		}
 
 		Guild_fights.BuildFightContent();
+
+		// races other members marked meanwhile: the list and the copy function read them from the guild channel
+		Reminders.WatchRaces();
 	},
 
 
@@ -1422,9 +1618,6 @@ let Guild_fights = {
 	 */
 	ShowDetailViewBox: (d) => {
 		if ($('#GildPlayersDetailView').length === 0) {
-			let ptop = null,
-				pright = null;
-
 			HTML.Box({
 				id: 'GildPlayersDetailView',
 				title: i18n('Boxes.GuildFights.SnapshotLog'),
@@ -1435,10 +1628,9 @@ let Guild_fights = {
 			    active_maps:"gg"
 			});
 
+			// without a saved position the log opens beside the overview
 			if (localStorage.getItem('GildPlayersDetailViewCords') === null) {
-				ptop = $('#GildPlayers').length !== 0 ? $('#GildPlayers').position().top : 0;
-				pright = $('#GildPlayers').length !== 0 ? ($('#GildPlayers').position().left + $('#GildPlayers').width() + 10) : 0;
-				$('#GildPlayersDetailView').css('top', ptop + 'px').css('left', (pright * 1) + 'px');
+				HTML.PlaceBoxBeside('GildPlayersDetailView', 'GildPlayers');
 			}
 		}
 
@@ -1981,6 +2173,10 @@ let Guild_fights = {
 				Guild_fights.SetAlert($(this).data('id'));
 				e.stopPropagation();
 			});
+			$('#nextup').on('click', '.race-btn', function (e) {
+				e.stopPropagation();
+				Reminders.ToggleRace($(this).data('id'));
+			});
 			$('#nextup').on('click', '.building-marker-btn', async function (e) {
 				e.stopPropagation();
 				const btn = $(this);
@@ -1995,6 +2191,11 @@ let Guild_fights = {
 			});
 			$('#nextup').on('click', 'tr', function () {
 				Guild_fights.ToggleRowSelection($(this));
+			});
+			// a double click opens the sector in the game, like on the province map
+			$('#nextup').on('dblclick', 'tr[data-id]', function (e) {
+				if (ProvinceMap.CanOpenSector() && $(e.target).closest('button, .btn').length === 0)
+					BuildingMarker.openProvince($(this).data('id'));
 			});
 			// outline the hovered sector on the province map
 			$('#nextup, #gbgowned').on('mouseenter', 'tr[data-id]', function () {
@@ -2142,6 +2343,7 @@ let Guild_fights = {
 
 		progress.push('<th>' + i18n('Boxes.GuildFights.Progress') + '</th>');
 		progress.push('<th>' + i18n('Boxes.GuildFights.RequiredProgress') + '</th>');
+		progress.push('<th></th>');
 		progress.push('</tr></thead><tbody>');
 
 		for (let i in mapdata) {
@@ -2172,6 +2374,7 @@ let Guild_fights = {
 						}
 
 						progress.push('</td><td data-field="' + id + '" class="required-progress">' + mapdata[i]['conquestProgress'][0].maxProgress + '</td>');
+						progress.push(`<td class="text-right">${Guild_fights.GetSendButtons(id)}</td>`);
 					}
 				}
 			}
@@ -2196,6 +2399,7 @@ let Guild_fights = {
 				}
 
 				progress.push('</td><td data-field="' + id + '" class="required-progress">' + mapdata[i]['conquestProgress'][0].maxProgress + '</td>');
+				progress.push(`<td class="text-right">${Guild_fights.GetSendButtons(id)}</td>`);
 			}
 		}
 
@@ -2305,7 +2509,7 @@ let Guild_fights = {
 				}
 
 				nextup.push(`<tr id="timer-${prov[x].id}" class="timer ${connectionSecured ? 'secure' : ''}" data-tab="nextup" data-id=${prov[x].id} data-locked-until=${prov[x].lockedUntil}>
-					<td class="prov-name" data-original-title="${i18n('Boxes.GuildFights.Owner')}: ${prov[x].owner}">
+					<td class="prov-name" data-original-title="${HTML.escapeHtml(`${i18n('Boxes.GuildFights.Owner')}: ${HTML.escapeHtml(prov[x].owner || '')}${ProvinceMap.CanOpenSector() ? `<br><em>${i18n('Boxes.GuildFights.MapOpen')}</em>` : ''}`)}">
 					<span class="province-color" ${color['main'] ? 'style="background-color:' + color['main'] + '"' : ''}"></span>
 					<span class="battletype ${battleType}"></span>
 					${Guild_fights.GetFocusIcon(prov[x].id)}
@@ -2326,26 +2530,10 @@ let Guild_fights = {
 				if (Guild_fights.showVPColumn)
 					nextup.push(Guild_fights.GetVPCell(prov[x]));
 
-				let discordButtons = '';
-				if (prov[x].owner !== own.clan.name && Guild_fights.discordWebhook.url != '') {
-					if (Guild_fights.discordWebhook.template != '') {
-						let tpl = Discord.WebHooks.find(x => x.name == Guild_fights.discordWebhook.template);
-						if (tpl)
-							discordButtons += `<button class="btn btn-slim discord custom" data-original-title="${i18n('Boxes.GuildFights.DiscordSendCustom')}" onclick="Discord.sendGBGSectorCustom(${prov[x]['id']});"></button>`;
-					}
-					discordButtons += `<button class="btn btn-slim discord" data-original-title="${i18n('Boxes.GuildFights.DiscordSend')}" onclick="Discord.sendGBGSector(${prov[x]['id']});"></button>`;
-				}
-				if (prov[x].owner !== own.clan.name && Guild_fights.webRequestProfile != '' && WebRequest.GetProfile(Guild_fights.webRequestProfile)) {
-					discordButtons += `<button class="btn btn-slim webrequest" data-original-title="${i18n('Boxes.GuildFights.WebRequestSend')}" onclick="WebRequest.sendGBGSector(${prov[x]['id']});"></button>`;
-				}
-
-				nextup.push(`<td class="text-right">`);
-				if (discordButtons != '')
-					nextup.push(`<div class="btn-group">${discordButtons}</div>`);
-				nextup.push(`</td>`);
+				nextup.push(`<td class="text-right">${prov[x].owner !== own.clan.name ? Guild_fights.GetSendButtons(prov[x].id) : ''}</td>`);
 
 				nextup.push(`<td class="text-right" style="white-space:nowrap">
-					${Guild_fights.GetMarkerButton(prov[x].id)}<span id="alert-${prov[x]['id']}">${Guild_fights.GetAlertButton(prov[x].id)}</span>
+					${Guild_fights.GetRaceButton(prov[x].id)}${Guild_fights.GetMarkerButton(prov[x].id)}<span id="alert-${prov[x]['id']}">${Guild_fights.GetAlertButton(prov[x].id)}</span>
 					</td>`);
 				nextup.push('</tr>');
 			}
@@ -2442,7 +2630,7 @@ let Guild_fights = {
 		Guild_fights.LogDatePicker = new Litepicker({
 			element: document.getElementById('gbgLogDatepicker'),
 			format: 'YYYYMMDD',
-			lang: MainParser.Language,
+			lang: i18n('Local'), // BCP 47 tag of the UI language (file codes like 'dk' or 'nb_NO' are no valid locales)
 			singleMode: false,
 			splitView: false,
 			numberOfMonths: 1,
@@ -2537,8 +2725,8 @@ let Guild_fights = {
 
 	/**
 	 * Copies the selected sector timers to the clipboard, or selects all rows
-	 * when the button is in "select all" mode. Attack color, focus target,
-	 * attrition and victory points are appended according to the copy settings
+	 * when the button is in "select all" mode. Attack color, focus target, race
+	 * mark, attrition and victory points are appended according to the copy settings
 	 *
 	 * @param {Event} e Click event of the copy button
 	 */
@@ -2560,6 +2748,7 @@ let Guild_fights = {
 		let copyTileColors = LiveFightSettings?.copyTileColors ?? LiveFightSettings?.showTileColors ?? 1,
 			copyAttrition = LiveFightSettings?.copyAttrition ?? 0,
 			copyFocusTarget = LiveFightSettings?.copyFocusTarget ?? 0,
+			copyRace = LiveFightSettings?.copyRace ?? 0,
 			copyVP = LiveFightSettings?.copyVP ?? 0;
 
 		let copy = '';
@@ -2571,6 +2760,10 @@ let Guild_fights = {
 			}
 			if (copyFocusTarget === 1 && Guild_fights.GetProvinceSignal(mapElem.id)?.signal === 'focus') {
 				parts.push('🎯');
+			}
+			// races only exist in a guild channel of the push hub
+			if (copyRace === 1 && typeof Reminders !== 'undefined' && Reminders.IsRace(mapElem)) {
+				parts.push('🏁');
 			}
 			parts.push(mapElem.title);
 			if (copyAttrition === 1) {
@@ -2613,6 +2806,31 @@ let Guild_fights = {
 	 * @param {Event} e Click event of the discord button
 	 */
 	/**
+	 * Buttons of a sector row that send it to Discord (with the chosen template and
+	 * as default message) or to the chosen web request profile.
+	 *
+	 * @param {number} provId id of the province
+	 * @returns {string} html, empty when neither Discord nor a web request is set up
+	 */
+	GetSendButtons: (provId) => {
+		let buttons = '';
+
+		if (Guild_fights.discordWebhook.url != '') {
+			if (Guild_fights.discordWebhook.template != '' && Discord.WebHooks.some(x => x.name == Guild_fights.discordWebhook.template)) {
+				buttons += `<button class="btn btn-slim discord custom" data-original-title="${i18n('Boxes.GuildFights.DiscordSendCustom')}" onclick="Discord.sendGBGSectorCustom(${provId});"></button>`;
+			}
+			buttons += `<button class="btn btn-slim discord" data-original-title="${i18n('Boxes.GuildFights.DiscordSend')}" onclick="Discord.sendGBGSector(${provId});"></button>`;
+		}
+
+		if (Guild_fights.webRequestProfile != '' && WebRequest.GetProfile(Guild_fights.webRequestProfile)) {
+			buttons += `<button class="btn btn-slim webrequest" data-original-title="${i18n('Boxes.GuildFights.WebRequestSend')}" onclick="WebRequest.sendGBGSector(${provId});"></button>`;
+		}
+
+		return buttons ? `<div class="btn-group">${buttons}</div>` : '';
+	},
+
+
+	/**
 	 * Collects the placeholder values of a sector, shared by the Discord
 	 * templates and the web request module
 	 *
@@ -2632,14 +2850,25 @@ let Guild_fights = {
 						neighbors.push(result.clan.name);
 		}
 
+		// guilds with progress in the sector, the leading one first
+		const progress = (sector.conquestProgress || [])
+			.filter(p => p.progress > 0)
+			.sort((a, b) => b.progress - a.progress)
+			.map(p => {
+				const name = Guild_fights.MapData.battlegroundParticipants.find(x => x.participantId === p.participantId)?.clan?.name ?? '?';
+				return `${name} ${p.progress}/${p.maxProgress}`;
+			});
+
 		return {
 			'#battletype': sector.isAttackBattleType ? '🔴' : '🔵',
 			'#name': sector.title,
-			'#time': timeAt,
+			// open sectors have no unlock time: "now", so Discord time tags still work
+			'#time': sector.lockedUntil ? timeAt : Math.round(MainParser.getCurrentDateTime() / 1000),
 			'#attrition': sector.gainAttritionChance,
 			'#guild': sector.owner,
 			'#vp': ''+sector.victoryPoints+ (sector.victoryPointsBonus ? " (+" + sector.victoryPointsBonus + ")":''),
 			'#neighbors': neighbors.join(", "),
+			'#progress': progress.join(', '),
 			'#player': ExtPlayerName ?? '',
 			'#world': ExtWorld ?? ''
 		};
@@ -2900,10 +3129,12 @@ let Guild_fights = {
 						$('<td />').attr({
 							field: `${data['id']}-${data['ownerId']}`,
 							class: 'required-progress'
-						}).text(data['conquestProgress'][0].maxProgress))
+						}).text(data['conquestProgress'][0].maxProgress),
+						$('<td class="text-right" />').html(Guild_fights.GetSendButtons(data['id'])))
 					);
 
 				cell = $(`#province-${data['id']}`);
+				cell.find('[data-original-title]').tooltip({ container: 'body' });
 			}
 
 			cell.removeClass('pulse');
@@ -2995,8 +3226,9 @@ let Guild_fights = {
 					{
 						let alertTime = alert['data']['expires'],
 							name = alert['data']['title'],
+							// alerts stored while eleven sectors still had two-character titles ("F2" for "F2A") stay with their sector
 							prov = Guild_fights.MapData['map']['provinces'].find(
-								e => e.title === name && alertTime > currentTime
+								e => (e.title === name || (name?.length === 2 && e.title?.startsWith(name))) && alertTime > currentTime
 							);
 
 						if (prov !== undefined)
@@ -3021,6 +3253,8 @@ let Guild_fights = {
 	 * time and alerts the player removed by hand are left alone.
 	 */
 	AutoSetAlerts: () => {
+		Reminders.SyncGbg();
+
 		if (!Guild_fights.autoAlert || !Guild_fights.AlertsLoaded || !Guild_fights.MapData) return;
 
 		for (const provId of Guild_fights.ListedProvinces) {
@@ -3048,7 +3282,8 @@ let Guild_fights = {
 
 		const data = {
 			title: prov.title,
-			body: HTML.i18nReplacer(i18n('Boxes.GuildFights.SaveAlert'), { provinceName: prov.title }),
+			// the time of the unlock follows the sentence, so every language gets it without a new text
+			body: `${HTML.i18nReplacer(i18n('Boxes.GuildFights.SaveAlert'), { provinceName: prov.title })} – ${Guild_fights.GetUnlockClock(prov)}`,
 			// lockedUntil is server time, but the browser alarm fires against the local
 			// clock, so the offset has to be removed (see MainParser limited buildings alert)
 			expires: (prov.lockedUntil - Guild_fights.alertLeadTime - GameTime.Offset) * 1000,
@@ -3133,6 +3368,7 @@ let Guild_fights = {
 		let copyTileColors = LiveFightSettings?.copyTileColors ?? LiveFightSettings?.showTileColors ?? 1;
 		let copyAttrition = LiveFightSettings?.copyAttrition ?? 0;
 		let copyFocusTarget = LiveFightSettings?.copyFocusTarget ?? 0;
+		let copyRace = LiveFightSettings?.copyRace ?? 0;
 		let copyVP = LiveFightSettings?.copyVP ?? 0;
 		let showMarkerButton = LiveFightSettings?.showMarkerButton ?? 1;
 		let showServerTime = LiveFightSettings?.showServerTime ?? 0;
@@ -3149,6 +3385,7 @@ let Guild_fights = {
 		let showFocusPanel = LiveFightSettings?.showFocusPanel ?? 1;
 		let focusPanelCount = LiveFightSettings?.focusPanelCount ?? 5;
 		let showFocusCountdown = LiveFightSettings?.showFocusCountdown ?? 1;
+		let focusPanelBlocked = LiveFightSettings?.focusPanelBlocked ?? 0;
 
 		// the settings outgrew a single list, so they are grouped into tabs
 		c.push(`<div class="tabs gbg-settings-tabs">`);
@@ -3170,6 +3407,7 @@ let Guild_fights = {
 		c.push(`<p><label for="showmarkerbutton"><input id="showmarkerbutton" name="showmarkerbutton" value="0" type="checkbox" ${(showMarkerButton === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.ShowMarkerButton')}</label></p>`);
 		c.push(`<hr><p><label for="showfocuspanel"><input id="showfocuspanel" name="showfocuspanel" value="0" type="checkbox" ${(showFocusPanel === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.ShowFocusPanel')}</label></p>`);
 		c.push(`<p><label for="focuspanelcount" class="copy-setting">${i18n('Boxes.GuildFights.FocusPanelCount')} <input id="focuspanelcount" name="focuspanelcount" value="${focusPanelCount}" type="number" min="1" max="8" step="1" size="3"/></label></p>`);
+		c.push(`<p><label for="focuspanelblocked" class="copy-setting"><input id="focuspanelblocked" name="focuspanelblocked" value="0" type="checkbox" ${(focusPanelBlocked === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.FocusPanelBlocked')}</label></p>`);
 		c.push(`<p><label for="showfocuscountdown"><input id="showfocuscountdown" name="showfocuscountdown" value="0" type="checkbox" ${(showFocusCountdown === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.ShowFocusCountdown')}</label></p>`);
 		c.push(`</div>`);
 
@@ -3178,6 +3416,7 @@ let Guild_fights = {
 		c.push(`<p class="copy-setting"><label for="copytilecolors"><input id="copytilecolors" name="copytilecolors" value="0" type="checkbox" ${(copyTileColors === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.CopyTileColors')}</label></p>`);
 		c.push(`<p class="copy-setting"><label for="copyattrition"><input id="copyattrition" name="copyattrition" value="0" type="checkbox" ${(copyAttrition === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.Attrition')}</label></p>`);
 		c.push(`<p class="copy-setting"><label for="copyfocustarget"><input id="copyfocustarget" name="copyfocustarget" value="0" type="checkbox" ${(copyFocusTarget === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.FocusTarget')} (🎯)</label></p>`);
+		c.push(`<p class="copy-setting"><label for="copyrace"><input id="copyrace" name="copyrace" value="0" type="checkbox" ${(copyRace === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.CopyRace')} (🏁)</label></p>`);
 		c.push(`<p class="copy-setting"><label for="copyvp"><input id="copyvp" name="copyvp" value="0" type="checkbox" ${(copyVP === 1) ? ' checked="checked"' : ''} /> ${i18n('Boxes.GuildFights.CopyVP')}</label></p>`);
 		c.push(`</div>`);
 
@@ -3299,6 +3538,8 @@ let Guild_fights = {
 			value.copyFocusTarget = 1;
 		}
 
+		value.copyRace = $("#copyrace").is(':checked') ? 1 : 0;
+
 		if ($("#copyvp").is(':checked')) {
 			value.copyVP = 1;
 		}
@@ -3350,6 +3591,7 @@ let Guild_fights = {
 		value.focusPanelCount = Math.min(Math.max(focusPanelCount, 1), 8);
 		value.showFocusPanel = $("#showfocuspanel").is(':checked') ? 1 : 0;
 		value.showFocusCountdown = $("#showfocuscountdown").is(':checked') ? 1 : 0;
+		value.focusPanelBlocked = $("#focuspanelblocked").is(':checked') ? 1 : 0;
 
 		Guild_fights.showGuildColumn = value.showGuildColumn;
 		Guild_fights.showAdjacentSectors = value.showAdjacentSectors;
@@ -3371,6 +3613,7 @@ let Guild_fights = {
 		Guild_fights.showFocusPanel = value.showFocusPanel;
 		Guild_fights.focusPanelCount = value.focusPanelCount;
 		Guild_fights.showFocusCountdown = value.showFocusCountdown;
+		Guild_fights.focusPanelBlocked = value.focusPanelBlocked;
 		// saving brings a focus panel back that the player closed
 		Guild_fights.FocusPanelDismissed = false;
 		// an empty field or the detected value means "detect automatically"

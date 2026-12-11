@@ -30,6 +30,9 @@ let _menu = {
 
 	Items: [
 		//'calculator',
+		'reminders',
+		'qiSituation',
+		'gbGoods',
 		'yearReview',
 		'eventCockpit',
 		'citySearch',
@@ -378,6 +381,9 @@ let _menu = {
 		{ id: 'checklist', title: i18n('Menu.Checklist.Title'), description: i18n('Menu.Checklist.Desc') },
 		{ id: 'citySearch', title: i18n('Menu.CitySearch.Title'), description: i18n('Menu.CitySearch.Desc') },
 		{ id: 'gbBonuses', title: i18n('Menu.GBBonuses.Title'), description: i18n('Menu.GBBonuses.Desc') },
+		{ id: 'gbGoods', title: i18n('Menu.GBGoods.Title'), description: i18n('Menu.GBGoods.Desc') },
+		{ id: 'reminders', title: i18n('Menu.Reminders.Title'), description: i18n('Menu.Reminders.Desc') },
+		{ id: 'qiSituation', title: i18n('Menu.QiSituation.Title'), description: i18n('Menu.QiSituation.Desc') },
 		{ id: 'stats', title: i18n('Menu.Stats.Title'), description: i18n('Menu.Stats.Desc') },
 		{ id: 'settings', title: i18n('Menu.Settings.Title'), description: i18n('Menu.Settings.Desc') },
 		{ id: 'notice', title: i18n('Menu.Notice.Title'), description: i18n('Menu.Notice.Desc') },
@@ -772,6 +778,32 @@ let _menu = {
 	},
 
 	/**
+	 * QI situation: open nodes of the Quantum Incursion map, live and sorted
+	 */
+	qiSituation_Btn: () => {
+		let btn = _menu.MakeButton('qiSituation');
+
+		let btn_sp = $('<span />').on('click', function () {
+			QiSituation.Show();
+		});
+
+		return btn.append(btn_sp);
+	},
+
+	/**
+	 * Great building goods planner: goods demand per era and the best inventory buildings for it
+	 */
+	gbGoods_Btn: () => {
+		let btn = _menu.MakeButton('gbGoods');
+
+		let btn_sp = $('<span />').on('click', function () {
+			GBGoods.init();
+		});
+
+		return btn.append(btn_sp);
+	},
+
+	/**
 	 * FP Produzierende LGs
 	 */
 	greatBuildings_Btn: () => {
@@ -849,6 +881,22 @@ let _menu = {
 
 		return btn.append(btn_sp);
 	},
+
+	/**
+	 * Reminders (expedition, arena, harvests, focus targets) with push to the phone
+	 *
+	 * @returns {jQuery} Menu button
+	 */
+	reminders_Btn: () => {
+		let btn = _menu.MakeButton('reminders');
+
+		let btn_sp = $('<span />').on('click', function () {
+			Reminders.Show();
+		});
+
+		return btn.append(btn_sp);
+	},
+
 
 	/**
 	 * Shows the box for managing all alerts

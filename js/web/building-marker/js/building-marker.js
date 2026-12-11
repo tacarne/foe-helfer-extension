@@ -45,7 +45,7 @@
  */
 let BuildingMarker = {
 
-	/** @type {object|null} Captured Lime application instance */
+	/** @type {object|null} Captured Lime object that carries the OpenFL stage (application or window) */
 	_app: null,
 
 	/** @type {Promise<boolean>|null} Pending engine capture */
@@ -190,6 +190,32 @@ let BuildingMarker = {
 
 
 	/**
+	 * Open a Guild Battlegrounds sector in the game, exactly like a click on it
+	 * on the game's own battlegrounds map (sector window with attack and
+	 * negotiation). Needs the battlegrounds map to be open in the game.
+	 *
+	 * @param {number|string} provinceId Province id from the battlegrounds map data
+	 * @returns {Promise<boolean>} True if the sector window was requested
+	 */
+	openProvince: async (provinceId) => {
+		if (!await BuildingMarker._ensureEngine()) {
+			return false;
+		}
+
+		const mapView = BuildingMarker._resolveGbgMapView(),
+			id = Number(provinceId);
+
+		if (!mapView || typeof mapView._clickProvince !== 'function' || !mapView._provinceViewControllers?.h?.[id]) {
+			return false;
+		}
+
+		mapView._clickProvince(id);
+
+		return true;
+	},
+
+
+	/**
 	 * Check whether a Guild Battlegrounds sector is currently marked.
 	 *
 	 * @param {number|string} provinceId Province id from the battlegrounds map data
@@ -308,9 +334,8 @@ let BuildingMarker = {
 	 *
 	 * Wraps window.requestAnimationFrame once and inspects the callers of the
 	 * next frame requests via V8 call sites. The game's render loop re-registers
-	 * itself every frame with the application instance as `this`, which is
-	 * detected by its stage/renderer/window fields. The wrapper restores the
-	 * original function immediately after a successful capture.
+	 * itself every frame; its `this` leads to the stage (see _stageHolder). The
+	 * wrapper restores the original function immediately after a successful capture.
 	 *
 	 * @returns {Promise<boolean>} True once the application has been captured
 	 */
@@ -362,8 +387,10 @@ let BuildingMarker = {
 								caller = site.getThis();
 							} catch (e) { /* strict mode frames refuse access */ }
 
-							if (caller && caller.stage && caller.renderer && caller.window) {
-								BuildingMarker._app = caller;
+							const holder = BuildingMarker._stageHolder(caller);
+
+							if (holder) {
+								BuildingMarker._app = holder;
 								break;
 							}
 						}
@@ -379,6 +406,30 @@ let BuildingMarker = {
 		});
 
 		return BuildingMarker._capturePromise;
+	},
+
+
+	/**
+	 * Find the object carrying the OpenFL stage for a caller of the render loop.
+	 * Haxe 4 clients call requestAnimationFrame from the Lime application itself
+	 * (stage/renderer/window fields), the Haxe 5 client from its HTML5 backend,
+	 * whose parent application keeps the stage on its private main window.
+	 *
+	 * @param {*} caller `this` of a call site below requestAnimationFrame
+	 * @returns {object|null} Object with a `stage` field or null
+	 */
+	_stageHolder: (caller) => {
+		if (!caller || typeof caller !== 'object') {
+			return null;
+		}
+
+		if (caller.stage && caller.renderer && caller.window) {
+			return caller;
+		}
+
+		const mainWindow = caller.parent ? caller.parent.__window : null;
+
+		return (mainWindow && mainWindow.stage && mainWindow.stage.__children) ? mainWindow : null;
 	},
 
 

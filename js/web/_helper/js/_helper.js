@@ -188,6 +188,7 @@ let HTML = {
 		// docs-pages:start
 		'Alerts': 'module/alerts',
 		'AlertsManage': 'module/alerts',
+		'AllyLevelUp': 'module/allies',
 		'AllyList': 'module/allies',
 		'BackgroundInfo': 'module/infobox',
 		'BoostList': 'module/productions',
@@ -229,6 +230,7 @@ let HTML = {
 		'ReconstructionList': 'module/reconstruction',
 		'ReconstructionMap': 'module/reconstruction',
 		'RecurringQuestsBox': 'module/recurring-quests',
+		'Reminders': 'module/reminders',
 		'SettingsBox': 'settings',
 		'UnitOverview': 'module/armies',
 		'WebRequest': 'module/web-requests',
@@ -256,6 +258,7 @@ let HTML = {
 		'fp-collector': 'module/fp-collector',
 		'friendsCompareBox': 'module/compare-friends',
 		'gbBonuses': 'module/gb-bonuses',
+		'gbGoods': 'module/gb-goods',
 		'greatbuildings': 'module/gb-investments',
 		'idleGameDialog': 'module/idle-game',
 		'idleGameStrategyDialog': 'module/idle-game',
@@ -271,6 +274,7 @@ let HTML = {
 		'notices-modal': 'module/notes',
 		'notices-modal-players': 'module/notes',
 		'outpostConsumables': 'module/settlements',
+		'qiSituation': 'module/qi-situation',
 		'shopAssist': 'module/shop-assistant',
 		'stats': 'module/statistics',
 		'technologies': 'module/technologies',
@@ -280,11 +284,16 @@ let HTML = {
 	},
 
 	/**
-	 * URL of a docs page in the current helper language.
-	 * @param {string} page - path below the language, e.g. 'module/gbg' or 'settings'
+	 * URL of a docs page in the current helper language (the docs server falls back to English for a language without docs).
+	 * @param {string} [page=''] - path below the language, e.g. 'module/gbg', 'settings' or 'module/city-map#city-builder'; empty = start page
 	 * @returns {string}
 	 */
-	DocsUrl: (page) => `https://docs.foe-helper.com/${encodeURIComponent(typeof GuiLng === 'string' && GuiLng ? GuiLng : 'en')}/${page}/`,
+	DocsUrl: (page = '') => {
+		const [path, hash] = String(page).split('#'),
+			lang = encodeURIComponent(typeof GuiLng === 'string' && GuiLng ? GuiLng : 'en');
+
+		return `https://docs.foe-helper.com/${lang}/${path ? path + '/' : ''}${hash ? '#' + hash : ''}`;
+	},
 
 	/**
 	 * Docs URL for a box id (exact or prefix match in HTML.DocsPages), or null.
@@ -641,6 +650,29 @@ let HTML = {
 
 
 	/**
+	 * Places a movable box to the right of another box, at the same height and inside
+	 * the viewport. Sets the --x/--y offsets HTML.Box positions with, so the box can
+	 * still be dragged afterwards
+	 *
+	 * @param {string} id Box element ID
+	 * @param {string} anchorId ID of the box to place it beside
+	 * @param {number} [gap=10] Distance to the other box in pixels
+	 */
+	PlaceBoxBeside: (id, anchorId, gap = 10) => {
+		const box = $('#' + id),
+			anchor = $('#' + anchorId);
+
+		if (box.length === 0 || anchor.length === 0) return;
+
+		const { left, top } = anchor.offset(),
+			maxLeft = Math.max(0, window.innerWidth - box.outerWidth() - 5),
+			cords = mouseActions.calcCoords([Math.min(left + anchor.outerWidth() + gap, maxLeft), Math.max(0, top)], 'Center');
+
+		box.css({ '--x': cords[0] + 'px', '--y': cords[1] + 'px' });
+	},
+
+
+	/**
 	 * Makes a box resizable and persists its size in localStorage
 	 *
 	 * @param {string} id Box element ID
@@ -800,6 +832,92 @@ let HTML = {
 	},
 
 
+	/** @type {Map<string, Intl.NumberFormat>} Number formatters per locale and options (see GetNumberFormat) */
+	NumberFormats: new Map(),
+
+
+	/**
+	 * Returns a cached number formatter. Creating one per number (as toLocaleString
+	 * does) costs several microseconds, which adds up in large tables.
+	 *
+	 * @param {string} locale Locale of the formatter
+	 * @param {Intl.NumberFormatOptions} [options] Formatter options
+	 * @returns {Intl.NumberFormat}
+	 */
+	GetNumberFormat: (locale, options) => {
+		const key = locale + JSON.stringify(options || {});
+
+		if (!HTML.NumberFormats.has(key)) HTML.NumberFormats.set(key, new Intl.NumberFormat(locale, options));
+
+		return HTML.NumberFormats.get(key);
+	},
+
+
+	/**
+	 * Splits a text into the pieces a line may break between: words via Intl.Segmenter (also for Japanese, Thai and
+	 * other scripts without spaces), otherwise after spaces and hyphens. Punctuation stays with the piece before it.
+	 *
+	 * @param {string} text
+	 * @returns {string[]} Pieces with their whitespace, joined they give the text again.
+	 */
+	BreakPieces: (text) => {
+		text = String(text ?? '');
+
+		if (typeof Intl !== 'object' || typeof Intl.Segmenter !== 'function') {
+			return text.split(/(?<=[\s-])/);
+		}
+
+		const Pieces = [];
+		for (const { segment, isWordLike } of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) {
+			if (Pieces.length && !isWordLike && segment.trim()) Pieces[Pieces.length - 1] += segment;
+			else Pieces.push(segment);
+		}
+
+		return Pieces;
+	},
+
+
+	/**
+	 * Greedy line wrap of a text for a canvas with its current font. A piece wider than the line (long word, or no word
+	 * breaks known) is split by characters, unless splitLong is false (then it gets a line of its own and stays too wide).
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {string} text
+	 * @param {number} width Available width in pixels.
+	 * @param {boolean} [splitLong=true]
+	 * @returns {string[]} Lines, trimmed.
+	 */
+	WrapLines: (ctx, text, width, splitLong = true) => {
+		const Lines = [],
+			Fits = (s) => ctx.measureText(s.trim()).width <= width;
+		let Line = '';
+
+		const Add = (Piece) => {
+			if (!Line.trim() || Fits(Line + Piece)) {
+				Line += Piece;
+			}
+			else {
+				Lines.push(Line.trim());
+				Line = Piece.trimStart();
+			}
+		};
+
+		for (const Piece of HTML.BreakPieces(text)) {
+			if (!splitLong || Fits(Piece)) {
+				Add(Piece);
+				continue;
+			}
+			// too wide even alone: start it on a fresh line, then break by characters
+			if (Line.trim()) Lines.push(Line.trim());
+			Line = '';
+			Array.from(Piece.trimStart()).forEach(Add);
+		}
+		if (Line.trim()) Lines.push(Line.trim());
+
+		return Lines;
+	},
+
+
 	/**
 	 * Formats a number localized, returns "-" for 0
 	 *
@@ -813,7 +931,7 @@ let HTML = {
 
 		if (typeof number !== 'number' && isNaN(Number(number))) return '' + number;
 
-		return Number(number).toLocaleString(i18n('Local'));
+		return HTML.GetNumberFormat(i18n('Local')).format(Number(number));
 	},
 
 
@@ -830,10 +948,7 @@ let HTML = {
 			return '-';
 		}
 
-		return Intl.NumberFormat(i18n(language), {
-			notation: 'compact',
-			maximumFractionDigits: 1
-		}).format(Number(number));
+		return HTML.GetNumberFormat(i18n(language), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(number));
 	},
 
 

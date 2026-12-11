@@ -65,7 +65,7 @@ let QiProgress = {
 	 * @returns {Promise<void>}
 	 */
 	checkForDB: async (playerID) => {
-		const DBName = `FoeHelperDB_Qi_${playerID}`;
+		const DBName = IndexDB.Name(playerID, 'Qi');
 
 		QiProgress.db = new Dexie(DBName);
 
@@ -74,6 +74,7 @@ let QiProgress = {
 			history: '&qiround'
 		});
 
+		IndexDB.MoveFrom(QiProgress.db);
 		QiProgress.db.open();
 	},
 
@@ -344,9 +345,6 @@ let QiProgress = {
 
     ShowPlayerDetailsBox: (d) => {
 		if ($('#QiProgressPlayerDetails').length === 0) {
-			let ptop = null,
-				pright = null;
-
 			HTML.Box({
 				id: 'QiProgressPlayerDetails',
 				title: i18n('Boxes.QiProgress.SnapshotLog'),
@@ -357,10 +355,9 @@ let QiProgress = {
 			    active_maps:"guild_raids"
 			});
 
+			// without a saved position the log opens beside the overview
 			if (localStorage.getItem('QiProgressPlayerDetailsCords') === null) {
-				ptop = $('#QiProgressList').length !== 0 ? $('#QiProgressList').position().top : 0;
-				pright = $('#QiProgressList').length !== 0 ? ($('#QiProgressList').position().left + $('#QiProgressList').width() + 10) : 0;
-				$('#QiProgressPlayerDetails').css('top', ptop + 'px').css('left', (pright * 1) + 'px');
+				HTML.PlaceBoxBeside('QiProgressPlayerDetails', 'QiProgressList');
 			}
 		}
 

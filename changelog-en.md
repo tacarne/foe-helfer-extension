@@ -1,5 +1,127 @@
 ## Extension Changelog
 
+##### 5.0.2.0
+**Update**
+
+- Efficiency rating: new column “Older era goods” (off by default)
+- Event Cockpit: event quests in boxes like in the game, “OR” line for alternatives
+- Guild Battlegrounds: race button (🏁) also when a sector next to the target opens earlier for rivals
+- Translations: all languages fully translated, wrong translations fixed
+- Languages: all 22 languages of the game – new are Finnish, Japanese, Norwegian and Thai
+- Docs: documentation in all 22 languages, the [?] buttons open it in your language
+
+**Bugfixes**
+
+- Event Cockpit: “no production building” tip without an empty era
+- Ascended Buildings: remaining time in your language
+- Merger game: swapped tooltips for workers and soccer balls
+- Statistics: guild treasury and goods say whether hourly or daily
+- Technologies: window title “Research Costs” no longer cut off
+- Date picker: month and day names in Danish
+- Power leveling: window no longer jumps to the right on opening
+
+---
+
+##### 5.0.1.0
+**Update**
+
+- Production Overview: the special goods view (★) shows the era of the special good instead of the building's era – as a range for buildings with special goods of several eras
+- Guild Battlegrounds: a double click on a sector in the countdown tab or the focus targets panel opens it in the game, ready to fight or negotiate (Chrome and Edge)
+- Guild Battlegrounds: on request the focus targets panel also lists the sectors your guild blocked – with a hand icon and a blue edge, so an attack on them stands out at once (setting in the Guild Battlegrounds box)
+- Push Hub: phone, Discord, ntfy and the guild channel each sit in a box of their own with a short line on what they are for; the QR code opens right in the matching box
+- Push Hub: races in the guild channel – battleground officers mark a focus target in the Guild Battlegrounds with 🏁 as a race, and phones set to “races only” get just these instead of every focus target
+- Guild Battlegrounds: the sector alert names the time of the unlock, e.g. “Province E3A unlocks – 14:57:09” – in the push to your phone as well. The messages of the guild channel name it too, in the local time of each phone
+- Push Hub: “Copy link” of the guild channel copies just the link, without “https://” and without a text in front – so the game chat no longer flags it as spam
+- Guild Battlegrounds: the copied sector list can carry the race mark (🏁) of the guild channel – new checkbox in the settings under “Copying”
+- Guild Battlegrounds: races (🏁) stay in line between all helpers in the guild channel – when another battleground officer sets or removes a race, you see it within half a minute, as long as the Guild Battlegrounds box or the focus targets panel is open
+- Guild Battlegrounds: the race button (🏁) only shows on focus targets another guild borders on as well – without an opponent there is no race
+- Efficiency rating: new tab “GB levels” – shows for each of your Great Buildings how it would score on the levels 101, 200/201, 301, 401 and 500, rated with your own settings. The colours from red to green compare with the average of your city, a tooltip breaks every level down, and bonuses the rating does not cover are listed next to it. The familiar list of all buildings is behind the button “All buildings” (so far “Result”)
+- Efficiency rating: The tabs above the settings are called “Preset 1”, “Preset 2” … instead of just “1”, “2” – each preset is its own set of expected values, a click switches between them and “Duplicate” adds another one
+
+**Bugfixes**
+
+- Blue Galaxy: goods and guild goods now show the same amounts as the game – your goods boost is included
+- City Builder: two-lane roads in the plan always line up – the game does not let you build 2x2 pieces offset by one tile
+- Push Hub: the field for the guild link takes typing and Ctrl+V again – so far only right click → paste worked
+- Efficiency rating and production overview: the guild goods of the Observatory from level 101 on count in full – so far only a part of them was counted
+- Guild Battlegrounds: eleven sectors now carry the same name as on the map everywhere – X1X and A2A to F2A on the waterfall map, A1M, B1O, C1N and D1B on the volcano map. In lists, copied text, alerts and pushes their third letter was missing (e.g. “F2” instead of “F2A”)
+- GB Calculator: if another player contributes to your GB while the calculator stays open, the spot shows as taken right away – so far the calculator took the FP off the total without filling a spot and showed the GB as overpaid until you reopened it
+
+---
+
+##### 5.0.0.0
+**Update**
+
+- New: Push Hub – push messages to your phone for everything that is easily forgotten: the GE shortly before it ends if your goal is not reached yet (with your progress, e.g. “52/64”), the PvP arena before your attempts are full and refills go to waste (both optionally once more shortly before), the harvest in the Quantum Incursion and the settlement (sets the “All ready” bell by itself) and the focus targets of the Guild Battlegrounds. If you like, every reminder and every other alert of the helper arrives on your phone and rings there even while the browser is closed – easiest without an app and without an account: pair, scan the QR code with the camera of your phone, allow notifications (on the iPhone via the home screen). Alternatively via the free app ntfy (also via QR code) or via Discord with a ping while the browser is running
+- Push Hub: guild channel – one link for the guild chat, and the focus targets of the Guild Battlegrounds ring on the phones of the whole guild shortly before they unlock (optionally the end of the GE as well). Everyone in the guild can subscribe, even without the FoE Helper – a phone is enough. Opened on a computer, the link shows a QR code for the phone; every helper with the link reports the targets, and “New code” locks out former members
+- New: QI Situation – every open node of the Quantum Incursion at a glance, live with progress and the players involved. The targets of your guild leaders come first, plus bosses and strongholds with their state, the steps from your position and the effects of garrisons & co. One click sends the overview to Discord or copies it as text for the guild chat
+- New logo: the FoE Helper has a fresh icon – in the browser toolbar, in the window behind the icon and in notifications, now sharp on high-resolution screens as well
+- GB Calculator: spots that are already promised in the chat but not paid yet are reserved with a click on the lock next to the spot number. They then count as taken and are left out of the copy text. The reservation is kept until the level-up and released by itself once the matching contribution arrives
+- Power leveling: next to the own part of every level, the running total up to that level
+- Market Filter: keeps every filter, including the chosen goods, for your next visit; a button resets them
+- Guild Battlegrounds: sectors in the "Progress" tab can now be sent to Discord and Web Requests as well, and the new placeholder #progress puts the progress of the guilds in the sector into templates (e.g. "Guild A 120/200, Guild B 40/200")
+- FP Investments: new tab "Finished levels" – lists the GB levels of the last days you contributed to, with your spot, your contribution, reward and profit. If you were outbid after your last contribution, the row is marked red
+- Event Cockpit: for the task “Make the population enthusiastic” the cockpit shows how much happiness is still missing and names every way to get there – place buildings from the inventory, store buildings for a while or build decorations from the build menu
+
+**Bugfixes**
+
+- English: date and time no longer show a 24-hour time with “am/pm” (e.g. “15:50:00 pm”)
+- Event Cockpit: tasks with productions of some minutes (e.g. “finish a 15-minute production 13 times”) now get a tip as well
+- GB Tracker: a level range with both fields filled (e.g. 80 to 100) no longer leaves the list empty
+- Statistics: a custom time range that ends today shows data again instead of an empty chart
+- Arrow markers (building search, GB Goods Planner, Guild Battlegrounds sectors) work again with the new game client – no more “not supported in this browser” in Chrome and Edge
+- Production overview: buildings that produce special goods together with other resources (e.g. Didukh Dreams, Pirate Treasure Cove) are listed under special goods again instead of “There are no buildings in this category”
+
+---
+
+##### 4.9.5.0
+**Update**
+
+- GB Goods Planner: buildings already standing in your city have an eye in front of their picture – one click marks all of them in your city with an arrow
+- GB Goods Planner: time limited buildings of your city show at the hourglass how long they still stand before they fall back
+- Guild Battlegrounds map: a double click on a sector opens it in the game, ready to attack or negotiate (Chrome and Edge)
+- Shop Assistant: new search that also finds the buildings inside selection kits, a selection for buildings, kits, fragments and resources, and the filter “Only affordable”
+- Shop Assistant: clearer layout – empty columns are left out, fragments are listed shortly as “🧩 75 kit name”, and the title names the opened shop
+- Shop Assistant: in the Guild Battlegrounds shop it adds the reward of your current rank (or any rank you pick) to your coins and fragments; yellow means “affordable only with the reward”. Open the battlegrounds leaderboard once for this
+- Cultural Settlements & Quantum Incursion: the alert list folds with a click on its heading – handy when many productions finish at different times
+- Alerts: a click on the helper icon in the browser toolbar now lists all alerts with a countdown – even while the game is closed. A click on an alert opens its world, the × deletes it
+- Allies: next to the game's ally window a small box shows how many levels your scrolls buy for the selected ally – with cost and what is left over. No more trial and error in the input field (can be turned off with the cog of the allies overview; in Firefox you pick the ally in the box)
+
+**Bugfixes**
+
+- Shop Assistant: locked offers are no longer marked green as affordable in the “Max” column
+- Negotiation helper: no longer reports “Negotiation has been cancelled” in the middle of a running negotiation now and then – it only ends when you win, give up or the game ends the negotiation
+- Power leveling: no longer freezes the game with long lists (e.g. a GB with gold levels on a low level) – the first rows show up at once, the rest follows in small steps, and the list is no longer rebuilt on every little change
+- Guild Battlegrounds and QI: the Snapshot Log no longer opens outside the screen and can be moved right away
+- Guild Battlegrounds: the attrition chance (focus targets, live overview) no longer shows a value that is too low when buildings in the adjacent sectors were replaced while the map was closed
+
+---
+
+##### 4.9.4.0
+**Update**
+
+- GB Goods Planner: also suggests buildings of your city that still stand in your era and can be moved with kits – once their goods are no longer needed there
+
+**Bugfixes**
+
+- GB Goods Planner: buildings you only get from a selection kit or with upgrade kits say so and name the kits, instead of looking like buildings in your inventory
+
+---
+
+##### 4.9.3.0
+**Update**
+
+- New: GB Goods Planner – shows per era how many goods your GBs need for their next levels, what your stock lacks and which building from the inventory yields the most of these goods, including the One Down, Reversion, One Up and Renovation Kits needed. Buildings of your city that were already moved to another era are suggested too, once they are no longer needed where they stand
+- Ascended Buildings: the gear lets you choose whether selection kits (e.g. the epic ascended selection kit) and complete fragment sets count as kits
+
+**Bugfixes**
+
+- Power leveling: opens much faster, the game barely stutters meanwhile
+- Boxes with large tables are built faster
+- Blue Galaxy: forge point packages are counted with their actual amount, like in the production overview
+
+---
+
 ##### 4.9.2.0
 **Update**
 
@@ -832,6 +954,7 @@
 	- the Box did not close when already open upon menu click
 - Productions: Rattlebone Raveyards goods productions weren't calculated correctly
 
+---
 
 ##### 4.1.0.0
 
@@ -1220,6 +1343,8 @@
 - Fixed overlaps in some places
 - Fixed date parsing for the treasury export
 
+---
+
 ##### 3.10.1.0
 
 **Update**
@@ -1239,10 +1364,14 @@
 - Tooltip
 	- "motivate"/"polish" traits were mixed up for buildings of the new generation
 
+---
+
 ##### 3.10.0.1
 
 **BugFix**
 - Alerts did not work
+
+---
 
 ##### 3.10.0.0
 
@@ -1281,6 +1410,8 @@
 - Building Efficiency:
 	- Other players ratings were based on your age instead of theirs
 
+---
+
 ##### 3.9.0.0
 
 **New**
@@ -1304,6 +1435,8 @@
 	- Fragment amount was not correct for some buildings
 	- Not all buildings were listed in fragments overview
 
+---
+
 ##### 3.8.1.0
 
 **New**
@@ -1323,6 +1456,8 @@
 - Negotiations: Goods were not shown if you had an old operation system
 - GB Investments: Fixed the window. BG is still missing, but you should level it to 91 anyways
 - Castle System: Window was broken after a game update
+
+---
 
 ##### 3.8.0.0
 
@@ -1371,6 +1506,8 @@
 **BugFix**
 - Boxes:
 	- can not be draged anymore when the mouse is on of the buttons of the box
+
+---
 
 ##### 3.7.0.0
 
