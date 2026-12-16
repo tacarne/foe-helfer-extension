@@ -1323,7 +1323,20 @@ alertsDB.version(1).stores({
                 }
             }
 
-			case 'showNotification': { // type
+            case 'getHtmlFromUrl': {
+                try {
+                    const response = await fetch(request.url, { method: 'GET' });
+                    if (!response.ok) {
+                        return APIerror(`HTTP ${response.status}`);
+                    }
+                    const html = await response.text();
+                    return APIsuccess(html);
+                } catch (e) {
+                    return APIerror(`getHtmlFromUrl failed: ${e.message}`);
+                }
+            }
+
+            case 'showNotification': { // type
 				try {
 					const title = request.title;
 					const options = request.options;

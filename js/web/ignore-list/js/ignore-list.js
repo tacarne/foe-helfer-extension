@@ -72,6 +72,39 @@ let IgnoreList = {
     },
 
 
+    ParsePlayerHtml: (html, worldNumber) => {
+
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+
+        // 1. Extraction du pseudo depuis le titre <h2> : 'Monde " Dinegu" ⊳ Joueur tacarne'
+        let name = null;
+        const h2Text = doc.querySelector('h2')?.textContent || '';
+        if (h2Text.includes('Joueur ')) {
+            name = h2Text.split('Joueur ')[1].trim();
+        }
+
+        // 2. Extraction du nom de guilde et de son ID depuis le lien cliquable
+        let guild = '';
+        let guildId = 0;
+
+        const guildLink = doc.querySelector(`a[href*="/world/${worldNumber}/guild/"]`)
+            || doc.querySelector('a[href*="/guild/"]');
+
+        if (guildLink) {
+            // Nettoie le rang éventuel ex: "👢 Les bottilles 👢 (#7)" -> "👢 Les bottilles 👢"
+            guild = guildLink.textContent.replace(/\s*\(#\d+\)\s*$/, '').trim();
+
+            const href = guildLink.getAttribute('href') || '';
+            const match = href.match(/\/guild\/(\d+)/);
+            if (match) {
+                guildId = parseInt(match[1], 10) || 0;
+            }
+        }
+
+        return { name, guild, guildId };
+    },
+
+
     DoFetch: (id, retry = 0) => {
 
         const world = (typeof ExtWorld !== 'undefined' && ExtWorld)
@@ -84,27 +117,34 @@ let IgnoreList = {
             return;
         }
 
-        const url = `https://foe-data.ovh/api/world/${world}/player/${id}`;
+        const worldNumber = String(world).replace(/^fr/i, '');
+        const url = `https://foe-data.ovh/world/${worldNumber}/player/${id}`;
 
         MainParser.sendExtMessage({
-            type: 'getFromApi',
+            type: 'getHtmlFromUrl',
             url
         })
 
-        .then(data => {
+        .then(html => {
 
-            if (data && data.name) {
+            if (!html || typeof html !== 'string') {
+                throw new Error('empty html response');
+            }
+
+            const parsed = IgnoreList.ParsePlayerHtml(html, worldNumber);
+
+            if (parsed.name) {
 
                 IgnoreList.FoeDataCache[id] = {
-                    name: data.name || null,
-                    guild: data.guild_name || '',
-                    guildId: data.foe_id_guild || 0,
+                    name: parsed.name,
+                    guild: parsed.guild || '',
+                    guildId: parsed.guildId || 0,
                     pending: false
                 };
 
             } else {
 
-                throw new Error('empty response');
+                throw new Error('player name not found');
             }
         })
 
@@ -324,14 +364,14 @@ let IgnoreList = {
             return `<span class="text-grey">⏳ ${row.name}</span>`;
         }
 
-        const world = ExtWorld;
+        const worldNumber = String(ExtWorld).replace(/^fr/i, '');
 
         if (row.known) {
             return MainParser.GetPlayerLink(row.id, row.name);
         }
 
         return `
-            <a href="https://foe-data.ovh/world/${world}/player/${row.id}"
+            <a href="https://foe-data.ovh/world/${worldNumber}/player/${row.id}"
                target="_blank"
                class="il-ext-link">
                ${row.name}
